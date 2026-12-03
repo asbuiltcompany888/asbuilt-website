@@ -212,11 +212,14 @@ const WEB3FORMS_ACCESS_KEY = 'fdb079ed-2f78-4cf2-992b-98848d3d8854';
             </div>
 
             <div class="iq-running" id="iq-running" aria-live="polite">
-              <div>
-                <div class="iq-running-label">Running total</div>
-                <div class="iq-running-note" id="iq-running-note"></div>
+              <ul class="iq-running-list" id="iq-running-list" hidden></ul>
+              <div class="iq-running-row">
+                <div>
+                  <div class="iq-running-label">Running total</div>
+                  <div class="iq-running-note" id="iq-running-note"></div>
+                </div>
+                <div class="iq-running-num" id="iq-running-num"></div>
               </div>
-              <div class="iq-running-num" id="iq-running-num"></div>
             </div>
 
             <div class="iq-error" role="alert" hidden></div>
