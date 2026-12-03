@@ -148,6 +148,15 @@ const WEB3FORMS_ACCESS_KEY = 'fdb079ed-2f78-4cf2-992b-98848d3d8854';
 
             <p class="iq-hint">An estimate is fine. The final price is set by the measured square footage of the finished drawings.</p>
             <label class="iq-choice"><input type="checkbox" name="multi" /> There is more than one building on the site</label>
+            <div class="iq-multi" id="iq-multi" hidden>
+              <div class="form-row">
+                <div>
+                  <label for="iq-bcount">How many buildings?</label>
+                  <input id="iq-bcount" name="bcount" type="number" min="2" max="10" step="1" value="2" inputmode="numeric" />
+                </div>
+              </div>
+              <div class="form-row iq-bfields" id="iq-bfields"></div>
+            </div>
 
             <div class="iq-error" role="alert" hidden></div>
             <div class="iq-nav">
