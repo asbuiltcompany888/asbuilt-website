@@ -13,8 +13,10 @@
     // Building + garage sq ft are added together for the sq-ft scopes below.
     floorPlan:   { label: 'Floor Plan',             base: 750, threshold: 3000,  rate: { res: 0.30, com: 0.10, ind: 0.05 } },
     // Site plan is priced on LOT sq ft.
-    // The rate slides down as the lot gets bigger. Each rate applies only to the
-    // part of the lot inside its band (10,000-15,000 at 5 cents, 15,000-20,000 at 4 cents...).
+    // The rate slides down as the lot gets bigger. The lot's total size picks ONE rate,
+    // charged on everything after 10,000 sq ft (Jonathan, 2026-12-03): a 23,000 lot pays
+    // 3 cents on 13,000, a 26,000 lot pays 2 cents on 16,000. A lot exactly on a band's
+    // upper edge (e.g. 15,000) still gets that band's rate.
     sitePlan:    { label: 'Site Plan',              base: 750, threshold: 10000, useLot: true,
                    tiers: [ { upTo: 15000, rate: 0.05 }, { upTo: 20000, rate: 0.04 }, { upTo: 25000, rate: 0.03 },
                             { upTo: 30000, rate: 0.02 }, { upTo: Infinity, rate: 0.01 } ] },
@@ -414,13 +416,9 @@
         var extra = Math.max(0, area - p.threshold);
         var add = 0, rateText;
         if (p.tiers) {
-          var from = p.threshold;
-          p.tiers.forEach(function (t) {
-            if (area > from) add += (Math.min(area, t.upTo) - from) * t.rate;
-            from = t.upTo;
-          });
-          rateText = '$' + p.tiers[0].rate.toFixed(2) + ' to $' + p.tiers[p.tiers.length - 1].rate.toFixed(2) +
-            ' sliding, after ' + int(p.threshold) + ' sq. ft.';
+          var tier = p.tiers.filter(function (t) { return area <= t.upTo; })[0] || p.tiers[p.tiers.length - 1];
+          add = extra * tier.rate;
+          rateText = '$' + tier.rate.toFixed(2) + ' after ' + int(p.threshold) + ' sq. ft.';
         } else {
           var rate = pick(p.rate, d.type);
           add = extra * rate;
