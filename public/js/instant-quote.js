@@ -404,14 +404,31 @@
   steps[2].addEventListener('change', updateRunningTotal);
   function updateRunningTotal() {
     var d = collect(), bar = byId('iq-running'), numEl = byId('iq-running-num'), note = byId('iq-running-note');
+    var list = byId('iq-running-list');
     var n = Object.keys(d.scopes).length;
+    list.textContent = '';
+    list.hidden = true;
     if (customReason(d)) {
       numEl.textContent = 'Custom quote';
       note.textContent = 'We’ll price this one by hand and email it to you.';
     } else {
       var q = price(d);
       numEl.textContent = money(q.total);
-      note.textContent = n ? n + (n === 1 ? ' item' : ' items') + (q.discount ? ' · ' + money(q.discount) + ' bundle discount applied' : '') + (q.minAdd ? ' · ' + money(PRICING.minimumJob) + ' job minimum applies' : '') : 'Pick what you need drawn.';
+      note.textContent = n ? n + (n === 1 ? ' item' : ' items') : 'Pick what you need drawn.';
+      // Line-by-line breakdown so the customer sees how the total is worked out.
+      var line = function (label, calc, amount, cls) {
+        var li = el('li', cls || null);
+        var left = el('span', 'iq-rl-desc', label);
+        if (calc) left.appendChild(el('small', null, calc));
+        li.appendChild(left);
+        li.appendChild(el('span', 'iq-rl-amt', amount));
+        list.appendChild(li);
+      };
+      q.rows.forEach(function (r) { line(r.desc, r.calc, money(r.amount)); });
+      if (q.discount) line('Floor plan + site plan together', null, money(-q.discount), 'is-discount');
+      if (q.loyal) line('Returning customer discount (' + q.loyalPct + '%)', null, money(-q.loyal), 'is-discount');
+      if (q.minAdd) line('Job minimum is ' + money(PRICING.minimumJob), null, '+' + money(q.minAdd));
+      list.hidden = !q.rows.length;
     }
     bar.classList.remove('is-bump');
     void bar.offsetWidth;
@@ -483,28 +500,33 @@
       var p = PRICING[k];
       if (p.perView) {
         var n = d.scopes[k];
-        rows.push({ desc: p.label, base: money(p.perView), rate: p.unit, qty: String(n), extra: '', amount: p.perView * n });
+        rows.push({ desc: p.label, base: money(p.perView), rate: p.unit, qty: String(n), extra: '', amount: p.perView * n,
+                    calc: money(p.perView) + ' ' + p.unit + ' × ' + n });
       } else if (p.flat) {
-        rows.push({ desc: p.label, base: money(p.base), rate: 'Flat rate', qty: '', extra: '', amount: p.base });
+        rows.push({ desc: p.label, base: money(p.base), rate: 'Flat rate', qty: '', extra: '', amount: p.base, calc: 'Flat rate' });
       } else {
         var area = p.useLot ? d.lot : sqft;
         var base = pick(p.base, d.type);
         var extra = Math.max(0, area - p.threshold);
-        var add = 0, rateText;
+        var add = 0, rateText, r;
         if (p.tiers) {
           var tier = p.tiers.filter(function (t) { return area <= t.upTo; })[0] || p.tiers[p.tiers.length - 1];
-          add = extra * tier.rate;
-          rateText = '$' + tier.rate.toFixed(2) + ' after ' + int(p.threshold) + ' sq. ft.';
+          r = tier.rate;
         } else {
-          var rate = pick(p.rate, d.type);
-          add = extra * rate;
-          rateText = '$' + rate.toFixed(2) + ' after ' + int(p.threshold) + ' sq. ft.';
+          r = pick(p.rate, d.type);
         }
+        add = extra * r;
+        rateText = '$' + r.toFixed(2) + ' after ' + int(p.threshold) + ' sq. ft.';
+        var unitWord = p.useLot ? ' lot sq ft' : ' sq ft';
         rows.push({
           desc: p.label, base: money(base),
           rate: rateText,
           qty: int(area), extra: int(extra),
-          amount: Math.round((base + add) * 100) / 100
+          amount: Math.round((base + add) * 100) / 100,
+          // Plain-language math for the running total banner (Jonathan, 2026-12-03).
+          calc: extra > 0
+            ? money(base) + ' base + ' + int(extra) + unitWord + ' over ' + int(p.threshold) + ' × $' + r.toFixed(2)
+            : money(base) + ' base (covers the first ' + int(p.threshold) + unitWord + ')'
         });
       }
     });
