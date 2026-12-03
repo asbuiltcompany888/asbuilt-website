@@ -75,7 +75,15 @@
 .iq-form .iq-scope:hover { border-color: var(--color-accent); }
 .iq-form .iq-scope:has(input:checked) { border-color: var(--color-accent); background: var(--color-accent-soft); }
 .iq-scopes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; }
-.iq-running { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1rem; padding: 1rem 1.25rem; border-radius: var(--radius-lg); background: var(--color-bg-dark); color: #fff; position: sticky; bottom: 0.75rem; box-shadow: 0 10px 30px rgba(10, 31, 61, 0.3); }
+.iq-running-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.iq-running-list { list-style: none; margin: 0 0 0.75rem; padding: 0 0 0.6rem; border-bottom: 1px solid rgba(255, 255, 255, 0.18); max-height: 38vh; overflow-y: auto; }
+.iq-running-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.3rem 0; font-size: 0.9rem; }
+.iq-running-list li + li { border-top: 1px dashed rgba(255, 255, 255, 0.12); }
+.iq-rl-desc { font-weight: 600; }
+.iq-rl-desc small { display: block; font-weight: 400; font-size: 0.78rem; color: var(--color-muted-on-dark); margin-top: 0.1rem; }
+.iq-rl-amt { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+.iq-running-list li.is-discount .iq-rl-amt { color: #7FD99A; }
+.iq-running { display: block; margin-top: 1rem; padding: 1rem 1.25rem; border-radius: var(--radius-lg); background: var(--color-bg-dark); color: #fff; position: sticky; bottom: 0.75rem; box-shadow: 0 10px 30px rgba(10, 31, 61, 0.3); }
 .iq-running-label { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-muted-on-dark); font-weight: 700; }
 .iq-running-note { font-size: 0.85rem; color: var(--color-muted-on-dark); }
 .iq-running-num { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; color: #fff; white-space: nowrap; }
