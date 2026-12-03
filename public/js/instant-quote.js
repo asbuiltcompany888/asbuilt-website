@@ -39,6 +39,34 @@
     maxInstantSqFt: 50000       // larger buildings get a custom quote
   };
 
+  /* Returning customers (Jonathan, 2026-12-03): when the Company box matches one of these, the
+   * quote takes this percent off automatically. Names are stored only as scrambled codes so the
+   * list cannot be read from this public file. Make a code with cust_code.py (see CLAUDE.md);
+   * spacing, capitals, punctuation and endings like Inc / LLC do not matter. */
+  var RETURNING = {
+    'a0e79e738c73d': 10   // PlantekWest
+  };
+  function companyCode(name) {
+    var w = String(name || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    var suffix = ['inc', 'llc', 'llp', 'lp', 'corp', 'corporation', 'co', 'company', 'ltd', 'pc', 'the'];
+    while (w.length && suffix.indexOf(w[w.length - 1]) >= 0) w.pop();
+    while (w.length && w[0] === 'the') w.shift();
+    var s = 'abc:' + w.join(''), h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 2654435761);
+      h2 = Math.imul(h2 ^ c, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+    h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+    h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+  }
+  function returningPercent(name) {
+    return name ? (RETURNING[companyCode(name)] || 0) : 0;
+  }
+
   /* Address search + aerial photo provider.
    * Today this uses Esri's public geocoder and World Imagery, which need no key.
    * To switch to Google Maps, a Google Maps Platform key is required (see CLAUDE.md). */
@@ -279,6 +307,50 @@
     aerialNote.textContent = 'Got it. The dot now marks your building.';
   });
 
+  /* ---------- step 2: more than one building (Jonathan, 2026-12-03) ----------
+   * "How many buildings?" then one sq ft box per building. The main building box becomes their
+   * total (read-only), so pricing uses the total sq ft of all buildings. */
+  var multiBox = form.elements['multi'], multiWrap = byId('iq-multi'), bFields = byId('iq-bfields');
+  var bLabel = document.querySelector('label[for="iq-building"]'), bLabelText = bLabel.textContent;
+  function buildingCount() { return Math.min(10, Math.max(2, Math.round(num('bcount')) || 2)); }
+  function buildingList() {
+    if (!multiBox.checked) return null;
+    var out = [];
+    for (var k = 1; k <= buildingCount(); k++) {
+      var e = form.elements['bsf_' + k], v = e ? parseFloat(String(e.value).replace(/,/g, '')) : 0;
+      out.push(isFinite(v) && v > 0 ? v : 0);
+    }
+    return out;
+  }
+  function sumBuildings() {
+    var list = buildingList();
+    if (!list) return;
+    var t = list.reduce(function (s, v) { return s + v; }, 0);
+    form.elements['building'].value = t ? Math.round(t) : '';
+  }
+  function renderBuildingFields() {
+    var old = {};
+    Array.prototype.forEach.call(bFields.querySelectorAll('input'), function (i) { old[i.name] = i.value; });
+    bFields.textContent = '';
+    for (var k = 1; k <= buildingCount(); k++) {
+      var w = el('div'), lb = el('label', null, 'Building ' + k + ' sq. ft.'), inp = document.createElement('input');
+      inp.type = 'number'; inp.min = '1'; inp.step = '1'; inp.inputMode = 'numeric';
+      inp.id = 'iq-bsf-' + k; inp.name = 'bsf_' + k; inp.value = old['bsf_' + k] || '';
+      lb.htmlFor = inp.id;
+      w.appendChild(lb); w.appendChild(inp); bFields.appendChild(w);
+    }
+    sumBuildings();
+  }
+  multiBox.addEventListener('change', function () {
+    var on = multiBox.checked;
+    multiWrap.hidden = !on;
+    form.elements['building'].readOnly = on;
+    bLabel.textContent = on ? 'Total building sq. ft. (adds up the buildings below)' : bLabelText;
+    if (on) renderBuildingFields();
+  });
+  form.elements['bcount'].addEventListener('input', renderBuildingFields);
+  bFields.addEventListener('input', sumBuildings);
+
   /* ---------- step 2: "I don't know the square footage" ---------- */
   var help = byId('iq-sqft-help');
   byId('iq-sqft-unknown').addEventListener('click', function () {
@@ -356,6 +428,7 @@
       if (current === 2) {
         if (!d.street && addr.value.trim()) { openManual(); msg = 'Please pick your address from the list, or fill in the address fields.'; }
         else if (!d.street || !d.city || !d.state || !d.zip) { openManual(); msg = 'Please enter the full project address.'; }
+        else if (d.buildings && d.buildings.indexOf(0) >= 0) msg = 'Please enter the square footage for each building. An estimate is fine.';
         else if (!d.building) msg = 'Please enter the building square footage. An estimate is fine.';
       } else if (current === 3) {
         if (!Object.keys(d.scopes).length) msg = 'Please choose at least one drawing or service.';
@@ -373,6 +446,8 @@
       type: val('btype'), building: num('building'), spaces: val('btype') === 'res' ? Math.round(num('garage')) : 0, lot: num('lot'),
       multi: form.elements['multi'].checked, notes: val('notes'), scopes: {}
     };
+    var bl = buildingList();
+    if (bl) d.buildings = bl;
     d.garage = d.spaces * PRICING.garageSqFtPerSpace;
     // Where the dot is (moved by the customer, or still on the address). Rides in the signing link too,
     // so the "quote accepted" email can show the same building photo.
@@ -388,7 +463,8 @@
 
   function customReason(d) {
     if (PRICING.instantStates.indexOf(d.state) === -1) return 'projects outside California include travel, which we price per job';
-    if (d.multi) return 'sites with more than one building are priced per building';
+    // More than one building no longer stops the instant price (Jonathan, 2026-12-03): it is priced on
+    // the total sq ft entered for all buildings, and the team email still says there is more than one.
     if (d.building + d.garage > PRICING.maxInstantSqFt) return 'buildings over ' + int(PRICING.maxInstantSqFt) + ' sq. ft. are priced per job';
     return '';
   }
@@ -434,11 +510,13 @@
     });
     var subtotal = rows.reduce(function (s, r) { return s + r.amount; }, 0);
     var discount = d.scopes.floorPlan && d.scopes.sitePlan ? PRICING.bundleDiscount : 0;
-    var total = Math.round((subtotal - discount) * 100) / 100;
+    var loyalPct = returningPercent(d.company);
+    var loyal = loyalPct ? Math.round((subtotal - discount) * loyalPct) / 100 : 0;
+    var total = Math.round((subtotal - discount - loyal) * 100) / 100;
     var minAdd = rows.length && total < PRICING.minimumJob ? Math.round((PRICING.minimumJob - total) * 100) / 100 : 0;
     total += minAdd;
     return {
-      rows: rows, subtotal: subtotal, discount: discount, minAdd: minAdd, total: total,
+      rows: rows, subtotal: subtotal, discount: discount, loyal: loyal, loyalPct: loyalPct, minAdd: minAdd, total: total,
       deposit: Math.round(total * PRICING.depositPercent) / 100,
       // Electrical adds at least an hour on site (Jonathan, 2026-11-22).
       measure: d.scopes.electrical
@@ -515,7 +593,10 @@
     to.appendChild(el('div', null, d.city + ', ' + d.state + ' ' + d.zip));
     var facts = el('div', 'iq-facts');
     kv(facts, 'Lot Sq. Ft.', int(d.lot) + ' sq.ft.');
-    kv(facts, 'Building Sq. Ft.', int(d.building) + ' sq.ft.');
+    if (d.buildings && d.buildings.length > 1) {
+      if (d.buildings.length <= 4) d.buildings.forEach(function (v, i) { kv(facts, 'Building ' + (i + 1), int(v) + ' sq.ft.'); });
+      kv(facts, 'Total (' + d.buildings.length + ' bldgs)', int(d.building) + ' sq.ft.');
+    } else kv(facts, 'Building Sq. Ft.', int(d.building) + ' sq.ft.');
     kv(facts, 'Garage Sq. Ft.', int(d.garage) + ' sq.ft.' + (d.spaces ? ' (' + d.spaces + (d.spaces === 1 ? ' space)' : ' spaces)') : ''));
     to.appendChild(facts);
     parties.appendChild(from);
@@ -555,6 +636,7 @@
     var totals = el('div', 'iq-totals');
     kv(totals, 'SUBTOTAL', money(q.subtotal));
     if (q.discount) kv(totals, 'DISCOUNT', money(-q.discount));
+    if (q.loyal) kv(totals, q.loyalPct + '% DISCOUNT', money(-q.loyal));
     if (q.minAdd) kv(totals, 'JOB MINIMUM', '+' + money(q.minAdd));
     kv(totals, 'TOTAL', money(q.total));
     kv(totals, PRICING.depositPercent + '% DEPOSIT', money(q.deposit));
@@ -565,6 +647,7 @@
 
     var terms = el('div', 'iq-terms');
     if (q.discount) terms.appendChild(el('p', null, 'Discount applied for ordering a floor plan and site plan together.'));
+    if (q.loyal) terms.appendChild(el('p', null, 'A ' + q.loyalPct + '% returning customer discount has been applied. Thank you for working with us again!'));
     if (q.minAdd) terms.appendChild(el('p', null, 'Every job has a ' + money(PRICING.minimumJob) + ' minimum, which has been applied to this quote.'));
     terms.appendChild(el('p', 'iq-final', 'Final price would be calculated through the completed as-built drawings total sq. ft.'));
     terms.appendChild(el('p', null, 'The deposit is due now, before the project starts. Payment instructions are sent as soon as you accept this quote.'));
@@ -650,7 +733,8 @@
       L.push('Photo: ' + buildingPhoto(d));
       L.push('Google Maps: https://www.google.com/maps?q=' + d.spot.lat + ',' + d.spot.lon);
     }
-    if (d.multi) L.push('More than one building on site: yes');
+    if (d.multi) L.push('More than one building on site: yes (priced on the total sq ft of all buildings)');
+    if (d.buildings) L.push('Buildings: ' + d.buildings.map(function (v, i) { return '#' + (i + 1) + ' ' + int(v) + ' sq ft'; }).join(', '));
     L.push('');
     if (q) {
       q.rows.forEach(function (r) {
@@ -658,6 +742,7 @@
       });
       L.push('Subtotal: ' + money(q.subtotal));
       if (q.discount) L.push('Discount: ' + money(-q.discount));
+      if (q.loyal) L.push('Returning customer discount (' + q.loyalPct + '%, company "' + d.company + '" is on your list): ' + money(-q.loyal));
       if (q.minAdd) L.push('Job minimum adjustment: +' + money(q.minAdd));
       L.push('TOTAL QUOTED ON SITE: ' + money(q.total) + '  (deposit ' + money(q.deposit) + ', due before the project starts)');
     } else {
@@ -684,7 +769,7 @@
       st: d.street, ci: d.city, s: d.state, z: d.zip, tl: TYPE_LABEL[d.type],
       lot: d.lot, b: d.building, g: d.garage,
       r: q.rows.map(function (r) { return [r.desc, r.base, r.rate, r.qty, r.extra, r.amount]; }),
-      disc: q.discount || 0, min: q.minAdd || 0, tot: q.total
+      disc: Math.round(((q.discount || 0) + (q.loyal || 0)) * 100) / 100, min: q.minAdd || 0, tot: q.total
     };
     var b64;
     try { b64 = btoa(unescape(encodeURIComponent(JSON.stringify(o)))); } catch (e) { return ''; }
@@ -697,7 +782,7 @@
   function packQuote(d, q) {
     var dd = {};
     Object.keys(d).forEach(function (k) { if (k !== 'notes') dd[k] = d[k]; });
-    var o = { v: 1, t: Date.now(), d: dd, q: { rows: q.rows, subtotal: q.subtotal, discount: q.discount, minAdd: q.minAdd,
+    var o = { v: 1, t: Date.now(), d: dd, q: { rows: q.rows, subtotal: q.subtotal, discount: q.discount, loyal: q.loyal, loyalPct: q.loyalPct, minAdd: q.minAdd,
       total: q.total, deposit: q.deposit, measure: q.measure, delivery: q.delivery } };
     try {
       return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -724,6 +809,7 @@
     if (form.elements['botcheck'].checked) return Promise.resolve(false);
     var lines = q.rows.map(function (r) { return r.desc + ': ' + money(r.amount); });
     if (q.discount) lines.push('Discount: ' + money(-q.discount));
+    if (q.loyal) lines.push('Returning customer discount (' + q.loyalPct + '%): ' + money(-q.loyal));
     if (q.minAdd) lines.push('Job minimum adjustment: +' + money(q.minAdd));
     return fetch('https://api.emailjs.com/api/v1.0/email/send', {
       method: 'POST',
