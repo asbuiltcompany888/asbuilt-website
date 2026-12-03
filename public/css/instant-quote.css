@@ -68,6 +68,9 @@
 /* step 3: scopes and running total */
 .iq-form .iq-choice { display: flex; align-items: center; gap: 0.6rem; margin: 0 0 0.75rem; font-weight: 500; cursor: pointer; }
 .iq-form .iq-choice input { width: 1.1rem; height: 1.1rem; margin: 0; padding: 0; flex: none; accent-color: var(--color-accent); }
+.iq-form .iq-multi { margin: 0 0 1rem; padding: 0.9rem 1rem; border-left: 3px solid var(--color-accent); background: var(--color-surface, #F5F8FC); border-radius: 6px; }
+.iq-form .iq-multi .form-row + .form-row { margin-top: 0.75rem; }
+.iq-form input[readonly] { background: #EEF2F7; color: #334; }
 .iq-form .iq-scope { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0.85rem 1rem; transition: border-color 0.15s, background 0.15s; }
 .iq-form .iq-scope:hover { border-color: var(--color-accent); }
 .iq-form .iq-scope:has(input:checked) { border-color: var(--color-accent); background: var(--color-accent-soft); }
