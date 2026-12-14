@@ -108,6 +108,14 @@ async function api(request, env, url) {
 
   // The quote page (no sign-in) hands in a signed quote.
   if (p[0] === 'quotes' && p[1] === 'signed' && p.length === 2 && m === 'POST') return saveSignedQuote(request, env, url);
+  // Short link used in emails: opens the signed quote sheet. The long quote code stays out of the email.
+  if (p[0] === 'quotes' && p[1] === 'signed' && p.length === 4 && p[3] === 'open' && m === 'GET') {
+    const k = url.searchParams.get('k') || '';
+    const row = k && safeEqual(k, await signedKey(p[2])) &&
+      await env.DB.prepare(`SELECT id, code FROM signed_quotes WHERE id = ?`).bind(p[2]).first();
+    if (!row) throw new HttpError(404, 'Signed quote not found.');
+    return new Response(null, { status: 302, headers: { Location: url.origin + '/quote/#q=' + row.code + '&signed=' + row.id + '&k=' + k, 'Cache-Control': 'no-store' } });
+  }
   // The signature picture: for whoever holds the key from the signed-quote email, or a signed-in owner.
   if (p[0] === 'quotes' && p[1] === 'signed' && p.length === 4 && p[3] === 'signature' && m === 'GET') {
     const k = url.searchParams.get('k') || '';
@@ -228,10 +236,11 @@ function money(cents) {
   return '$' + (cents / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-async function sendEmail(env, to, subject, text) {
+// linkText: when given, links in the HTML version show as these words instead of the full address.
+async function sendEmail(env, to, subject, text, linkText) {
   if (!env.RESEND_API_KEY) throw new HttpError(503, 'Email is not set up yet.');
   const html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#0A1F3D">' +
-    esc(text).replace(/(https:\/\/[^\s<]+)/g, '<a href="$1">$1</a>').replace(/\n/g, '<br>') + '</div>';
+    esc(text).replace(/(https?:\/\/[^\s<]+)/g, (u) => '<a href="' + u + '">' + (linkText ? '<b>' + esc(linkText) + '</b>' : u) + '</a>').replace(/\n/g, '<br>') + '</div>';
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
@@ -584,7 +593,7 @@ async function saveSignedQuote(request, env, url) {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(id, code, cleanText(b.number, 40), name, email, address, cents(o.q.total), cents(o.q.deposit), now, ip,
     cleanText(request.headers.get('User-Agent'), 300)).run();
-  const view = url.origin + '/quote/#q=' + code + '&signed=' + id + '&k=' + (await signedKey(id));
+  const view = url.origin + '/api/quotes/signed/' + id + '/open?k=' + (await signedKey(id));
   // The client's own signed copy. Best effort: the quote is saved even if this email fails.
   let emailed = false;
   try {
@@ -593,8 +602,8 @@ async function saveSignedQuote(request, env, url) {
     emailed = await sendEmail(env, email, 'Your signed As-Built Company quote for ' + address,
       'Hi ' + name + ',\n\nThank you. We received your signed quote for ' + address + '.\n\n' + lines.join('\n') +
       '\n\nTotal: ' + dollars(o.q.total) + '\nDeposit (20%): ' + dollars(o.q.deposit) +
-      '\n\nYour signed copy, with your signature:\n' + view +
-      '\n\nWe will contact you to schedule the site visit. Questions? Reply to this email or call (626) 625-9247.\n\nAs-Built Company');
+      '\n\nYour signed copy, with your signature:\n' + view + '\n' +
+      '\nWe will contact you to schedule the site visit. Questions? Reply to this email or call (626) 625-9247.\n\nAs-Built Company', 'View your signed quote');
   } catch (e) { console.error('signed quote email failed', e && e.message); }
   return json({ ok: true, id, url: url.origin + '/portal/admin/#signed=' + id, view, emailed });
 }
