@@ -345,7 +345,9 @@ async function listJobs(env, me) {
     ? (await env.DB.prepare(`SELECT * FROM downloads WHERE role = 'client' AND at IS NOT NULL ORDER BY at DESC`).all()).results
     : [];
   const payments = me.owner ? (await env.DB.prepare(`SELECT * FROM payments ORDER BY at`).all()).results : [];
-  const signed = me.owner ? (await env.DB.prepare(`SELECT * FROM signed_quotes ORDER BY signed_at DESC`).all()).results : [];
+  const signed = me.owner
+    ? (await env.DB.prepare(`SELECT * FROM signed_quotes ORDER BY signed_at DESC`).all()).results
+    : (await env.DB.prepare(`SELECT * FROM signed_quotes WHERE email = ? AND job_id IS NULL ORDER BY signed_at DESC`).bind(me.email).all()).results;
   const keys = {};
   for (const s of signed) keys[s.id] = await signedKey(s.id);
   return json({
@@ -359,6 +361,11 @@ async function listJobs(env, me) {
       depositCents: s.deposit_cents, signedAt: s.signed_at, ip: s.ip || '', device: s.ua || '', jobId: s.job_id || '',
       sheet: '/quote/#q=' + s.code + '&signed=' + s.id + '&k=' + keys[s.id],
     })) : undefined,
+    // For a client: quotes they signed that we have not turned into a job yet, so their account is never empty.
+    myQuotes: me.owner ? undefined : signed.map((s) => ({
+      number: s.number || '', address: s.address, totalCents: s.total_cents, depositCents: s.deposit_cents, signedAt: s.signed_at,
+      sheet: '/api/quotes/signed/' + s.id + '/open?k=' + keys[s.id],
+    })),
     jobs: jobs.map((j) => {
       const out = {
         id: j.id, address: j.address, clientName: j.client_name, amountCents: j.amount_cents,
@@ -468,8 +475,22 @@ async function markPaid(request, env, me, id) {
   } else if (!job.paid) {
     const how = cleanText(b.method, 30) || 'manual';
     await env.DB.batch(release(env, job, how, null, Date.now()));
+    return json({ ok: true, emailed: await tellClientUnlocked(env, job, new URL(request.url).origin) });
   }
   return json({ ok: true });
+}
+
+// The client hears right away that the payment was confirmed and the files are open. Best effort.
+async function tellClientUnlocked(env, job, origin) {
+  if (!env.RESEND_API_KEY) return false;
+  const link = origin + '/portal/';
+  try {
+    return await sendEmail(env, job.client_email, 'Your files are unlocked: ' + job.address,
+      'Hi ' + job.client_name + ',\n\nThank you. Your payment for ' + job.address + ' is confirmed, and your final PDF and DWG files are unlocked.\n\n' +
+      'To download them:\n1. Open ' + link + '\n2. Sign in with this email address (' + job.client_email + '). We email you a 6-digit code; there is no password.\n' +
+      '3. Tap Download next to each file.\n\nPlease save the files to your own computer. Questions? Reply to this email or call (626) 625-9247.\n\nThank you,\nAs-Built Company',
+      { [link]: 'Open your client account' });
+  } catch (e) { console.error('unlock email failed', e && e.message); return false; }
 }
 
 // Statements that mark a job paid in full: the remaining balance goes into the ledger and the files unlock.
@@ -502,7 +523,7 @@ async function addPayment(request, env, me, id) {
   if (cents > job.amount_cents) throw new HttpError(400, 'That is more than the balance of ' + money(job.amount_cents) + '.');
   if (cents === job.amount_cents) {
     await env.DB.batch(release(env, job, how, null, Date.now()));
-    return json({ ok: true, released: true });
+    return json({ ok: true, released: true, emailed: await tellClientUnlocked(env, job, new URL(request.url).origin) });
   }
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO payments (id, job_id, cents, method, note, final, at) VALUES (?, ?, ?, ?, ?, 0, ?)`)
@@ -529,13 +550,14 @@ async function notifyClient(env, me, id, url) {
   const job = await getJob(env, id);
   const link = url.origin + '/portal/';
   const text = 'Hi ' + job.client_name + ',\n\nYour drawings for ' + job.address + ' are ready to view.\n\n' +
-    'Open ' + link + ' and sign in with this email address (' + job.client_email + '). We will email you a one-time code; there is no password.\n\n' +
+    '1. Open ' + link + '\n2. Sign in with this email address (' + job.client_email + '). We email you a 6-digit code; there is no password.\n' +
     (job.paid
-      ? 'Your files are ready to download.'
-      : 'You can look through the preview drawings right away. The final PDF and DWG files unlock as soon as the balance of ' +
-        money(job.amount_cents) + ' is paid.') +
-    '\n\nThank you,\nAs-Built Company';
-  if (!(await sendEmail(env, job.client_email, 'Your drawings are ready: ' + job.address, text))) {
+      ? '3. Tap Download next to each file.'
+      : '3. Look through the preview drawings. They are watermarked pictures of the finished sheets.\n' +
+        '4. Pay the balance of ' + money(job.amount_cents) + '. The ways to pay are listed on that page.\n' +
+        '5. As soon as we confirm your payment, the final PDF and DWG files unlock and we email you.') +
+    '\n\nQuestions or changes? Reply to this email or call (626) 625-9247.\n\nThank you,\nAs-Built Company';
+  if (!(await sendEmail(env, job.client_email, 'Your drawings are ready: ' + job.address, text, { [link]: 'Open your client account' }))) {
     throw new HttpError(502, 'The email could not be sent.');
   }
   await env.DB.prepare(`UPDATE jobs SET notified_at = ? WHERE id = ?`).bind(Date.now(), id).run();
@@ -601,10 +623,11 @@ async function saveSignedQuote(request, env, url) {
   const view = url.origin + '/api/quotes/signed/' + id + '/open?k=' + (await signedKey(id));
   const account = url.origin + '/portal/';
   // The client's own signed copy. Best effort: the quote is saved even if this email fails.
-  let emailed = false;
+  let emailed = false, payInfo = false;
   try {
     const dollars = (v) => money(cents(v));
     const payNote = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'pay_note'`).first('value');
+    payInfo = !!payNote;
     const lines = o.q.rows.slice(0, 40).map((r) => cleanText(r && r.desc, 120) + ': ' + dollars(r && r.amount));
     emailed = await sendEmail(env, email, 'Your signed As-Built Company quote for ' + address,
       'Hi ' + name + ',\n\nThank you. We received your signed quote for ' + address + '.\n\n' + lines.join('\n') +
@@ -614,10 +637,12 @@ async function saveSignedQuote(request, env, url) {
       '\n\nYour signed copy, with your signature:\n' + view +
       '\n\nYour client account is ready. Sign in here with this email address (no password, we email you a code):\n' +
       account + '\nYour drawings will be posted there when they are finished.' +
-      '\n\nWe will contact you to schedule the site visit. Questions? Reply to this email or call (626) 625-9247.\n\nAs-Built Company',
+      '\n\nWhat happens next:\n1. You pay the deposit.\n2. We contact you to schedule the site visit.\n3. We measure the building.\n' +
+      '4. We email you when your drawings are posted in your client account.\n5. You preview them, pay the balance, and download the PDF and DWG files.' +
+      '\n\nQuestions? Reply to this email or call (626) 625-9247.\n\nAs-Built Company',
       { [view]: 'View your signed quote', [account]: 'Open your client account' });
   } catch (e) { console.error('signed quote email failed', e && e.message); }
-  return json({ ok: true, id, url: url.origin + '/portal/admin/#signed=' + id, view, emailed });
+  return json({ ok: true, id, url: url.origin + '/portal/admin/#signed=' + id, view, emailed, payInfo: emailed && payInfo });
 }
 
 async function signedSignature(env, id) {
@@ -846,6 +871,7 @@ async function stripeWebhook(request, env) {
     const wasPaid = !!job.paid;
     if (!wasPaid) await env.DB.batch(release(env, job, 'stripe', typeof s.payment_intent === 'string' ? s.payment_intent : null, Date.now()));
     if (!wasPaid) {
+      await tellClientUnlocked(env, job, new URL(request.url).origin);
       await tellOwner(env, 'Paid online: ' + job.address,
         job.client_name + ' paid ' + money(s.amount_total) + ' for ' + job.address + ' through Stripe (balance ' +
         money(job.amount_cents) + ' plus the ' + CARD_FEE_PERCENT + '% card fee). The files are unlocked.');
