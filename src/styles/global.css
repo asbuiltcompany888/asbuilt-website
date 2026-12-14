@@ -151,6 +151,13 @@ p { margin: 0 0 1em; }
   height: 2px; background: var(--color-accent);
 }
 .header-cta { display: flex; align-items: center; gap: 1rem; }
+/* Client Login: a quiet text link beside the quote button (opens the client portal). */
+.header-login { color: #fff; font-size: 0.9rem; font-weight: 600; white-space: nowrap; text-decoration: none; opacity: 0.9; }
+.header-login:hover { color: var(--color-accent-light); opacity: 1; }
+/* Between phone and wide desktop the menu fills the header, so the link lives in the footer only. */
+@media (min-width: 761px) and (max-width: 1319px) { .header-login { display: none; } }
+@media (max-width: 760px) { .header-login { font-size: 0.8rem; } .header-cta { gap: 0.6rem; } }
+@media (max-width: 480px) { .site-header .header-cta .btn { padding: 0.6rem 0.8rem; font-size: 0.85rem; } .site-header .header-cta .btn .arrow { display: none; } }
 
 /* ============================
    Hero
