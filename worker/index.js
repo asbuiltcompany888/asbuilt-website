@@ -19,6 +19,11 @@ const LINK_SECONDS = 300;
 const MAX_UPLOAD = 100 * 1024 * 1024;
 const MAX_PREVIEW = 8 * 1024 * 1024;
 const MAX_PAGES = 300;
+// Payment QR codes the owner uploads (kept in the private bucket, shown only to signed-in clients).
+const PAY_QR = { zelle: 'Zelle', paypal: 'PayPal', venmo: 'Venmo' };
+const MAX_QR = 2 * 1024 * 1024;
+// Who a check is written to.
+const CHECK_PAYEE = 'Jonathan Chen';
 const STRIPE_VERSION = '2026-11-18.endive';
 // Card payments add this percent on top of the balance (the client covers the card cost).
 // Paying the owner directly (Zelle, Venmo, PayPal, check, bank transfer) has no fee.
@@ -153,6 +158,9 @@ async function api(request, env, url) {
   }
   if (p[0] === 'payments' && p.length === 2 && m === 'DELETE') return deletePayment(env, owner(me), p[1]);
   if (p[0] === 'settings' && p.length === 1 && m === 'PUT') return saveSettings(request, env, owner(me));
+  if (p[0] === 'settings' && p[1] === 'qr' && p.length === 3 && m === 'PUT') return putPayQr(request, env, owner(me), p[2]);
+  if (p[0] === 'settings' && p[1] === 'qr' && p.length === 3 && m === 'DELETE') return deletePayQr(env, owner(me), p[2]);
+  if (p[0] === 'pay' && p[1] === 'qr' && p.length === 3 && m === 'GET') return getPayQr(env, p[2]);
 
   throw new HttpError(404, 'Not found.');
 }
@@ -356,6 +364,8 @@ async function listJobs(env, me) {
     cardPayments: !!(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET),
     cardFeePercent: CARD_FEE_PERCENT,
     payNote: payNote || '',
+    payQr: await payQrList(env),
+    checkPayee: CHECK_PAYEE,
     signedQuotes: me.owner ? signed.map((s) => ({
       id: s.id, number: s.number || '', name: s.name, email: s.email, address: s.address, totalCents: s.total_cents,
       depositCents: s.deposit_cents, signedAt: s.signed_at, ip: s.ip || '', device: s.ua || '', jobId: s.job_id || '',
@@ -627,18 +637,25 @@ async function saveSignedQuote(request, env, url) {
   try {
     const dollars = (v) => money(cents(v));
     const payNote = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'pay_note'`).first('value');
-    payInfo = !!payNote;
+    const qr = await payQrList(env);
+    payInfo = true;
+    const qrNames = qr.map((x) => x.label).join(qr.length === 2 ? ' or ' : ', ');
     const lines = o.q.rows.slice(0, 40).map((r) => cleanText(r && r.desc, 120) + ': ' + dollars(r && r.amount));
     emailed = await sendEmail(env, email, 'Your signed As-Built Company quote for ' + address,
       'Hi ' + name + ',\n\nThank you. We received your signed quote for ' + address + '.\n\n' + lines.join('\n') +
       '\n\nTotal: ' + dollars(o.q.total) + '\nDeposit (20%): ' + dollars(o.q.deposit) +
       '\n\nNEXT STEP: your deposit of ' + dollars(o.q.deposit) + ' is due now, before the project starts.\n' +
-      (payNote ? 'How to pay:\n' + payNote : 'We will send you the payment details. You can also reply to this email to ask for them.') +
+      'How to pay the deposit:\n' +
+      (qr.length ? '- ' + qrNames + ': scan our QR code in your client account (link below).\n' : '') +
+      (payNote ? payNote + '\n' : '') +
+      '- On site: you can also pay at the start of our visit, with a check made out to ' + CHECK_PAYEE + ' for ' + dollars(o.q.deposit) + ', or in cash.\n' +
+      (payNote || qr.length ? '' : 'For other ways to pay, reply to this email and we will send the details.\n') +
       '\n\nYour signed copy, with your signature:\n' + view +
       '\n\nYour client account is ready. Sign in here with this email address (no password, we email you a code):\n' +
       account + '\nYour drawings will be posted there when they are finished.' +
       '\n\nWhat happens next:\n1. You pay the deposit.\n2. We contact you to schedule the site visit.\n3. We measure the building.\n' +
       '4. We email you when your drawings are posted in your client account.\n5. You preview them, pay the balance, and download the PDF and DWG files.' +
+      '\n\nHOW TO GET READY FOR OUR VISIT\nA few simple things help us measure everything in one trip:\n- Open all blinds and curtains.\n- Turn on the lights. Every room should be well lit.\n- Unlock every room, closet, garage and gate, and keep the doors unblocked.\n- Clear an easy path through each room and around the outside of the building.\n- Make sure we can get in: have someone there to let us in, or tell us how to get access.\n- If the building has tenants, please let them know about the visit ahead of time, so we can get into every unit.\n- The building should not be under construction on the day we measure. If work is going on, tell us and we will pick a better day.\nThank you, it makes a big difference!' +
       '\n\nQuestions? Reply to this email or call (626) 625-9247.\n\nAs-Built Company',
       { [view]: 'View your signed quote', [account]: 'Open your client account' });
   } catch (e) { console.error('signed quote email failed', e && e.message); }
@@ -658,6 +675,40 @@ async function deleteSignedQuote(env, me, id) {
   await env.FILES.delete([`signed/${row.id}.png`]);
   await env.DB.prepare(`DELETE FROM signed_quotes WHERE id = ?`).bind(row.id).run();
   return json({ ok: true });
+}
+
+// Which payment QR codes are uploaded: [{ kind, label, v }]. v changes with each upload so browsers fetch the new picture.
+async function payQrList(env) {
+  const rows = (await env.DB.prepare(`SELECT key, value FROM settings WHERE key LIKE 'pay_qr_%'`).all()).results;
+  return Object.keys(PAY_QR).map((kind) => {
+    const row = rows.find((r) => r.key === 'pay_qr_' + kind);
+    return row ? { kind, label: PAY_QR[kind], v: String(row.value).split('|')[1] || '' } : null;
+  }).filter(Boolean);
+}
+
+async function putPayQr(request, env, me, kind) {
+  if (!PAY_QR[kind]) throw new HttpError(404, 'Not found.');
+  const ctype = String(request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+  if (ctype !== 'image/png' && ctype !== 'image/jpeg') throw new HttpError(400, 'Please choose a PNG or JPG picture.');
+  uploadSize(request, MAX_QR);
+  await env.FILES.put('pay/' + kind, request.body, { httpMetadata: { contentType: ctype } });
+  await env.DB.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`).bind('pay_qr_' + kind, ctype + '|' + Date.now()).run();
+  return json({ ok: true });
+}
+
+async function deletePayQr(env, me, kind) {
+  if (!PAY_QR[kind]) throw new HttpError(404, 'Not found.');
+  await env.FILES.delete(['pay/' + kind]);
+  await env.DB.prepare(`DELETE FROM settings WHERE key = ?`).bind('pay_qr_' + kind).run();
+  return json({ ok: true });
+}
+
+async function getPayQr(env, kind) {
+  if (!PAY_QR[kind]) throw new HttpError(404, 'Not found.');
+  const row = await env.DB.prepare(`SELECT value FROM settings WHERE key = ?`).bind('pay_qr_' + kind).first('value');
+  const obj = row && await env.FILES.get('pay/' + kind);
+  if (!obj) throw new HttpError(404, 'Not found.');
+  return new Response(obj.body, { headers: { 'Content-Type': String(row).split('|')[0], 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
 }
 
 async function saveSettings(request, env) {
