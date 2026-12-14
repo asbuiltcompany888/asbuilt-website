@@ -1,0 +1,719 @@
+// As-Built Company client file portal: API Worker.
+// Serves /api/* and hands every other request to the static site (env.ASSETS).
+//
+// Bindings (see wrangler.portal.json and portal-setup.md):
+//   ASSETS  static site        DB     D1 database        FILES  private R2 bucket
+// Secrets (set in the Cloudflare dashboard, never in this repo):
+//   OWNER_EMAILS            comma-separated emails that may use /portal/admin/
+//   RESEND_API_KEY          sends the sign-in codes and notices
+//   STRIPE_SECRET_KEY       creates Checkout payments        (optional until Stripe is ready)
+//   STRIPE_WEBHOOK_SECRET   verifies Stripe's "paid" message (optional until Stripe is ready)
+// Plain variable: MAIL_FROM, e.g. "As-Built Company <hello@asbuiltcompany.com>"
+
+const COOKIE = 'abp_session';
+const SESSION_DAYS = 30;
+const CODE_MINUTES = 10;
+const CODE_TRIES = 5;
+const CODES_PER_HOUR = 5;
+const LINK_SECONDS = 300;
+const MAX_UPLOAD = 100 * 1024 * 1024;
+const MAX_PREVIEW = 8 * 1024 * 1024;
+const MAX_PAGES = 300;
+const STRIPE_VERSION = '2026-11-18.endive';
+// Card payments add this percent on top of the balance (the client covers the card cost).
+// Paying the owner directly (Zelle, Venmo, PayPal, check, bank transfer) has no fee.
+const CARD_FEE_PERCENT = 3;
+function cardFee(cents) { return Math.ceil(cents * CARD_FEE_PERCENT / 100); }
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS jobs (
+     id TEXT PRIMARY KEY, client_name TEXT NOT NULL, client_email TEXT NOT NULL, address TEXT NOT NULL,
+     amount_cents INTEGER NOT NULL DEFAULT 0, paid INTEGER NOT NULL DEFAULT 0, pending INTEGER NOT NULL DEFAULT 0,
+     paid_at INTEGER, paid_method TEXT, stripe_session TEXT, stripe_ref TEXT, notified_at INTEGER,
+     created_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS jobs_email ON jobs (client_email)`,
+  `CREATE TABLE IF NOT EXISTS files (
+     id TEXT PRIMARY KEY, job_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL,
+     ctype TEXT, pages INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS files_job ON files (job_id)`,
+  `CREATE TABLE IF NOT EXISTS otp (
+     email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+     sent INTEGER NOT NULL DEFAULT 0, window_start INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+  // Download record: who asked for which file (link_*) and when the file was actually sent (at, ip).
+  // Kept even if the job is deleted later, as evidence for a card dispute.
+  `CREATE TABLE IF NOT EXISTS downloads (
+     id TEXT PRIMARY KEY, job_id TEXT NOT NULL, address TEXT, file_id TEXT NOT NULL, file_name TEXT NOT NULL, file_size INTEGER,
+     email TEXT NOT NULL, role TEXT NOT NULL, link_at INTEGER NOT NULL, link_ip TEXT, at INTEGER, ip TEXT, ua TEXT,
+     hits INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS downloads_job ON downloads (job_id)`,
+  // Ledger: every payment received for a job. final = 1 is the payment that cleared the balance and
+  // released the files. jobs.amount_cents is what is still owed; job total = payments + what is owed.
+  `CREATE TABLE IF NOT EXISTS payments (
+     id TEXT PRIMARY KEY, job_id TEXT NOT NULL, cents INTEGER NOT NULL, method TEXT NOT NULL, note TEXT,
+     ref TEXT, final INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS payments_job ON payments (job_id)`,
+];
+
+const state = { ready: false, key: null };
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+const __worker = {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    try {
+      return await api(request, env, url);
+    } catch (e) {
+      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      console.error('portal error', e && e.stack || e);
+      return json({ error: 'Something went wrong. Please try again.' }, 500);
+    }
+  },
+};
+export default __worker;
+
+// ---------------------------------------------------------------- routing
+
+async function api(request, env, url) {
+  const m = request.method;
+  let p;
+  try { p = url.pathname.slice(5).split('/').filter(Boolean).map(decodeURIComponent); }
+  catch (e) { throw new HttpError(400, 'Bad address.'); }
+  if (!env.DB || !env.FILES) throw new HttpError(503, 'The portal is not set up yet.');
+  await ready(env);
+
+  if (m === 'POST' && p[0] === 'stripe' && p[1] === 'webhook' && p.length === 2) return stripeWebhook(request, env);
+  if (m === 'GET' && p[0] === 'dl' && p.length === 2) return download(request, env, p[1]);
+
+  // Every other change must come from our own pages (blocks cross-site form posts).
+  if (m !== 'GET' && request.headers.get('Origin') !== url.origin) throw new HttpError(403, 'Request not allowed.');
+
+  if (p[0] === 'auth' && m === 'POST' && p.length === 2) {
+    if (p[1] === 'request') return authRequest(request, env);
+    if (p[1] === 'verify') return authVerify(request, env);
+    if (p[1] === 'logout') return authLogout(request, env);
+  }
+
+  const me = await getSession(request, env);
+  if (!me) throw new HttpError(401, 'Please sign in.');
+
+  if (p[0] === 'jobs') {
+    if (p.length === 1 && m === 'GET') return listJobs(env, me);
+    if (p.length === 1 && m === 'POST') return createJob(request, env, owner(me));
+    if (p.length === 2 && m === 'PATCH') return updateJob(request, env, owner(me), p[1]);
+    if (p.length === 2 && m === 'DELETE') return deleteJob(env, owner(me), p[1]);
+    if (p.length === 3 && m === 'POST') {
+      if (p[2] === 'paid') return markPaid(request, env, owner(me), p[1]);
+      if (p[2] === 'payments') return addPayment(request, env, owner(me), p[1]);
+      if (p[2] === 'notify') return notifyClient(env, owner(me), p[1], url);
+      if (p[2] === 'files') return uploadFile(request, env, owner(me), p[1], url);
+      if (p[2] === 'checkout') return checkout(env, me, p[1], url);
+    }
+  }
+  if (p[0] === 'files') {
+    if (p.length === 2 && m === 'DELETE') return deleteFile(env, owner(me), p[1]);
+    if (p.length === 3 && p[2] === 'link' && m === 'POST') return fileLink(request, env, me, p[1]);
+    if (p.length === 4 && p[2] === 'preview' && m === 'PUT') return putPreview(request, env, owner(me), p[1], p[3]);
+    if (p.length === 4 && p[2] === 'preview' && m === 'GET') return getPreview(env, me, p[1], p[3]);
+  }
+  if (p[0] === 'payments' && p.length === 2 && m === 'DELETE') return deletePayment(env, owner(me), p[1]);
+  if (p[0] === 'settings' && p.length === 1 && m === 'PUT') return saveSettings(request, env, owner(me));
+
+  throw new HttpError(404, 'Not found.');
+}
+
+function owner(me) {
+  if (!me.owner) throw new HttpError(403, 'Owner sign-in needed.');
+  return me;
+}
+
+// ---------------------------------------------------------------- setup + helpers
+
+async function ready(env) {
+  if (state.ready) return;
+  await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+  // The key that signs download links and hashes sign-in codes lives only in the private database.
+  await env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('signing_key', ?)`).bind(randomId(32)).run();
+  state.key = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'signing_key'`).first('value');
+  state.ready = true;
+}
+
+function json(data, status, extra) {
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+  if (extra) for (const k in extra) headers[k] = extra[k];
+  return new Response(JSON.stringify(data), { status: status || 200, headers });
+}
+
+async function body(request) {
+  try {
+    const b = await request.json();
+    if (b && typeof b === 'object') return b;
+  } catch (e) { /* fall through */ }
+  throw new HttpError(400, 'Bad request.');
+}
+
+function randomId(bytes) {
+  const a = new Uint8Array(bytes || 16);
+  crypto.getRandomValues(a);
+  let s = '';
+  for (const b of a) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function hex(buf) {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function sha256(text) {
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+}
+
+async function hmacHex(secret, text) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)));
+}
+
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+function cleanEmail(v) {
+  const e = String(v || '').trim().toLowerCase();
+  return e.length <= 200 && /^[^\s@<>,;"']+@[^\s@<>,;"']+\.[a-z0-9-]{2,}$/.test(e) ? e : '';
+}
+
+function cleanText(v, max) {
+  return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+}
+
+function owners(env) {
+  return String(env.OWNER_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function money(cents) {
+  return '$' + (cents / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+async function sendEmail(env, to, subject, text) {
+  if (!env.RESEND_API_KEY) throw new HttpError(503, 'Email is not set up yet.');
+  const html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#0A1F3D">' +
+    esc(text).replace(/(https:\/\/[^\s<]+)/g, '<a href="$1">$1</a>').replace(/\n/g, '<br>') + '</div>';
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: env.MAIL_FROM || 'As-Built Company <hello@asbuiltcompany.com>', to: [to], subject, text, html }),
+  });
+  if (!r.ok) {
+    console.error('email failed', r.status, await r.text());
+    return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------- sign-in (one-time email code)
+
+async function authRequest(request, env) {
+  const email = cleanEmail((await body(request)).email);
+  if (!email) throw new HttpError(400, 'Please enter a valid email address.');
+  if (!env.RESEND_API_KEY) throw new HttpError(503, 'Email sign-in is not set up yet.');
+  const now = Date.now();
+  // Same answer whether or not the email is known, so nobody can test who is a client.
+  const done = json({ ok: true });
+  const known = owners(env).includes(email) ||
+    !!(await env.DB.prepare(`SELECT 1 AS x FROM jobs WHERE client_email = ? LIMIT 1`).bind(email).first());
+  if (!known) return done;
+
+  const row = await env.DB.prepare(`SELECT sent, window_start FROM otp WHERE email = ?`).bind(email).first();
+  const inWindow = row && now - row.window_start < 3600e3;
+  if (inWindow && row.sent >= CODES_PER_HOUR) return done;
+
+  const n = new Uint32Array(1);
+  crypto.getRandomValues(n);
+  const code = String(n[0] % 1000000).padStart(6, '0');
+  await env.DB.prepare(
+    `INSERT OR REPLACE INTO otp (email, code_hash, expires_at, attempts, sent, window_start) VALUES (?, ?, ?, 0, ?, ?)`
+  ).bind(email, await sha256(state.key + ':' + email + ':' + code), now + CODE_MINUTES * 60e3,
+    inWindow ? row.sent + 1 : 1, inWindow ? row.window_start : now).run();
+  await sendEmail(env, email, 'Your As-Built Company sign-in code: ' + code,
+    'Your sign-in code is ' + code + '\n\nIt works for ' + CODE_MINUTES + ' minutes. If you did not ask for it, you can ignore this email.\n\nAs-Built Company');
+  return done;
+}
+
+async function authVerify(request, env) {
+  const b = await body(request);
+  const email = cleanEmail(b.email);
+  const code = String(b.code || '').replace(/\D/g, '');
+  const bad = new HttpError(400, 'That code is wrong or has expired. Please ask for a new one.');
+  if (!email || code.length !== 6) throw bad;
+  const now = Date.now();
+  await env.DB.prepare(`UPDATE otp SET attempts = attempts + 1 WHERE email = ?`).bind(email).run();
+  const row = await env.DB.prepare(`SELECT code_hash, expires_at, attempts FROM otp WHERE email = ?`).bind(email).first();
+  if (!row || row.expires_at < now || row.attempts > CODE_TRIES) throw bad;
+  if (!safeEqual(row.code_hash, await sha256(state.key + ':' + email + ':' + code))) throw bad;
+
+  const token = randomId(32);
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM otp WHERE email = ?`).bind(email),
+    env.DB.prepare(`DELETE FROM sessions WHERE expires_at < ?`).bind(now),
+    env.DB.prepare(`INSERT INTO sessions (token_hash, email, expires_at) VALUES (?, ?, ?)`)
+      .bind(await sha256(token), email, now + SESSION_DAYS * 86400e3),
+  ]);
+  return json({ ok: true, email, owner: owners(env).includes(email) }, 200, {
+    'Set-Cookie': `${COOKIE}=${token}; Path=/api; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`,
+  });
+}
+
+function cookieToken(request) {
+  const m = (request.headers.get('Cookie') || '').match(new RegExp('(?:^|;\\s*)' + COOKIE + '=([A-Za-z0-9_-]{20,})'));
+  return m ? m[1] : '';
+}
+
+async function authLogout(request, env) {
+  const token = cookieToken(request);
+  if (token) await env.DB.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(await sha256(token)).run();
+  return json({ ok: true }, 200, { 'Set-Cookie': `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Lax; Max-Age=0` });
+}
+
+async function getSession(request, env) {
+  const token = cookieToken(request);
+  if (!token) return null;
+  const row = await env.DB.prepare(`SELECT email, expires_at FROM sessions WHERE token_hash = ?`).bind(await sha256(token)).first();
+  if (!row || row.expires_at < Date.now()) return null;
+  return { email: row.email, owner: owners(env).includes(row.email) };
+}
+
+// ---------------------------------------------------------------- jobs
+
+async function listJobs(env, me) {
+  const jobs = me.owner
+    ? (await env.DB.prepare(`SELECT * FROM jobs ORDER BY created_at DESC`).all()).results
+    : (await env.DB.prepare(`SELECT * FROM jobs WHERE client_email = ? ORDER BY created_at DESC`).bind(me.email).all()).results;
+  const files = me.owner
+    ? (await env.DB.prepare(`SELECT * FROM files ORDER BY name`).all()).results
+    : (await env.DB.prepare(
+        `SELECT f.* FROM files f JOIN jobs j ON j.id = f.job_id WHERE j.client_email = ? ORDER BY f.name`).bind(me.email).all()).results;
+  const payNote = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'pay_note'`).first('value');
+  const downloads = me.owner
+    ? (await env.DB.prepare(`SELECT * FROM downloads WHERE role = 'client' AND at IS NOT NULL ORDER BY at DESC`).all()).results
+    : [];
+  const payments = me.owner ? (await env.DB.prepare(`SELECT * FROM payments ORDER BY at`).all()).results : [];
+  return json({
+    email: me.email,
+    owner: me.owner,
+    cardPayments: !!(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET),
+    cardFeePercent: CARD_FEE_PERCENT,
+    payNote: payNote || '',
+    jobs: jobs.map((j) => {
+      const out = {
+        id: j.id, address: j.address, clientName: j.client_name, amountCents: j.amount_cents,
+        paid: !!j.paid, pending: !!j.pending && !j.paid, paidAt: j.paid_at, createdAt: j.created_at,
+        files: files.filter((f) => f.job_id === j.id).map((f) => ({
+          id: f.id, name: f.name, kind: f.kind, size: f.size, pages: f.pages, locked: !j.paid,
+        })),
+      };
+      if (me.owner) {
+        out.clientEmail = j.client_email; out.paidMethod = j.paid_method; out.notifiedAt = j.notified_at; out.stripeRef = j.stripe_ref;
+        out.payments = payments.filter((x) => x.job_id === j.id).map((x) => ({
+          id: x.id, cents: x.cents, method: x.method, note: x.note || '', at: x.at, final: !!x.final, ref: x.ref || '',
+        }));
+        out.paidCents = out.payments.reduce((n, x) => n + x.cents, 0);
+        out.owedCents = j.paid ? 0 : j.amount_cents;
+        out.totalCents = out.paidCents + out.owedCents;
+        out.downloads = downloads.filter((d) => d.job_id === j.id).map((d) => ({
+          fileName: d.file_name, fileSize: d.file_size, email: d.email, at: d.at, ip: d.ip, device: d.ua, times: d.hits,
+        }));
+      }
+      return out;
+    }),
+  });
+}
+
+function jobFields(b) {
+  const f = {
+    client_name: cleanText(b.clientName, 120),
+    client_email: cleanEmail(b.clientEmail),
+    address: cleanText(b.address, 200),
+    amount_cents: Math.round(Number(b.amount) * 100),
+  };
+  if (!f.client_name || !f.address) throw new HttpError(400, 'Client name and job address are needed.');
+  if (!f.client_email) throw new HttpError(400, 'Please enter a valid client email.');
+  if (!Number.isFinite(f.amount_cents) || f.amount_cents < 0 || f.amount_cents > 100000000) throw new HttpError(400, 'Please enter a valid amount.');
+  return f;
+}
+
+async function createJob(request, env) {
+  const b = await body(request);
+  const f = jobFields(b);
+  const id = randomId(16);
+  const list = [env.DB.prepare(
+    `INSERT INTO jobs (id, client_name, client_email, address, amount_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)`
+  ).bind(id, f.client_name, f.client_email, f.address, f.amount_cents, Date.now())];
+  // Optional: a deposit already received, so the ledger shows the full job total.
+  if (b.deposit !== undefined && b.deposit !== null && b.deposit !== '') {
+    const dep = payCents(b.deposit);
+    list.push(env.DB.prepare(`INSERT INTO payments (id, job_id, cents, method, note, final, at) VALUES (?, ?, ?, ?, 'Deposit', 0, ?)`)
+      .bind(randomId(16), id, dep, cleanText(b.depositMethod, 30) || 'other', Date.now()));
+  }
+  await env.DB.batch(list);
+  return json({ ok: true, id });
+}
+
+async function getJob(env, id) {
+  const job = await env.DB.prepare(`SELECT * FROM jobs WHERE id = ?`).bind(id).first();
+  if (!job) throw new HttpError(404, 'Job not found.');
+  return job;
+}
+
+async function updateJob(request, env, me, id) {
+  await getJob(env, id);
+  const f = jobFields(await body(request));
+  // A changed amount cancels any card payment page opened for the old amount.
+  await env.DB.prepare(
+    `UPDATE jobs SET client_name = ?, client_email = ?, address = ?,
+       stripe_session = CASE WHEN amount_cents = ? THEN stripe_session ELSE NULL END, amount_cents = ? WHERE id = ?`
+  ).bind(f.client_name, f.client_email, f.address, f.amount_cents, f.amount_cents, id).run();
+  return json({ ok: true });
+}
+
+async function wipe(env, prefix) {
+  let cursor;
+  do {
+    const page = await env.FILES.list({ prefix, cursor });
+    if (page.objects.length) await env.FILES.delete(page.objects.map((o) => o.key));
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+}
+
+async function deleteJob(env, me, id) {
+  await getJob(env, id);
+  await wipe(env, `jobs/${id}/`);
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM files WHERE job_id = ?`).bind(id),
+    env.DB.prepare(`DELETE FROM payments WHERE job_id = ?`).bind(id),
+    env.DB.prepare(`DELETE FROM jobs WHERE id = ?`).bind(id),
+  ]);
+  return json({ ok: true });
+}
+
+async function markPaid(request, env, me, id) {
+  const job = await getJob(env, id);
+  const b = await body(request);
+  if (b.paid === false) {
+    // Lock again: the payment that released the files is taken back out of the ledger too.
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE jobs SET paid = 0, pending = 0, paid_at = NULL, paid_method = NULL WHERE id = ?`).bind(id),
+      env.DB.prepare(`DELETE FROM payments WHERE job_id = ? AND final = 1`).bind(id),
+    ]);
+  } else if (!job.paid) {
+    const how = cleanText(b.method, 30) || 'manual';
+    await env.DB.batch(release(env, job, how, null, Date.now()));
+  }
+  return json({ ok: true });
+}
+
+// Statements that mark a job paid in full: the remaining balance goes into the ledger and the files unlock.
+function release(env, job, method, ref, now) {
+  const list = [env.DB.prepare(
+    `UPDATE jobs SET paid = 1, pending = 0, paid_at = ?, paid_method = ?, stripe_ref = COALESCE(?, stripe_ref) WHERE id = ? AND paid = 0`
+  ).bind(now, method, ref, job.id)];
+  if (job.amount_cents > 0) {
+    list.push(env.DB.prepare(
+      `INSERT INTO payments (id, job_id, cents, method, note, ref, final, at)
+       SELECT ?, ?, ?, ?, 'Balance', ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM payments WHERE job_id = ? AND final = 1)`
+    ).bind(randomId(16), job.id, job.amount_cents, method, ref, now, job.id));
+  }
+  return list;
+}
+
+function payCents(v) {
+  const c = Math.round(Number(v) * 100);
+  if (!Number.isFinite(c) || c <= 0 || c > 100000000) throw new HttpError(400, 'Please enter a valid payment amount.');
+  return c;
+}
+
+// A payment received directly (deposit, part payment). When it covers the whole balance the files unlock.
+async function addPayment(request, env, me, id) {
+  const job = await getJob(env, id);
+  const b = await body(request);
+  if (job.paid) throw new HttpError(400, 'This job is already paid in full.');
+  const cents = payCents(b.amount);
+  const how = cleanText(b.method, 30) || 'other';
+  if (cents > job.amount_cents) throw new HttpError(400, 'That is more than the balance of ' + money(job.amount_cents) + '.');
+  if (cents === job.amount_cents) {
+    await env.DB.batch(release(env, job, how, null, Date.now()));
+    return json({ ok: true, released: true });
+  }
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO payments (id, job_id, cents, method, note, final, at) VALUES (?, ?, ?, ?, ?, 0, ?)`)
+      .bind(randomId(16), id, cents, how, cleanText(b.note, 120) || '', Date.now()),
+    // A changed balance cancels any card payment page opened for the old amount.
+    env.DB.prepare(`UPDATE jobs SET amount_cents = amount_cents - ?, stripe_session = NULL WHERE id = ?`).bind(cents, id),
+  ]);
+  return json({ ok: true, released: false });
+}
+
+// Remove a payment entered by mistake. The balance goes back up. The releasing payment is removed with "Lock again".
+async function deletePayment(env, me, payId) {
+  const pay = await env.DB.prepare(`SELECT * FROM payments WHERE id = ?`).bind(payId).first();
+  if (!pay) throw new HttpError(404, 'Payment not found.');
+  if (pay.final) throw new HttpError(400, 'This payment released the files. Use "Lock again" on the job to undo it.');
+  const job = await getJob(env, pay.job_id);
+  const list = [env.DB.prepare(`DELETE FROM payments WHERE id = ?`).bind(payId)];
+  if (!job.paid) list.push(env.DB.prepare(`UPDATE jobs SET amount_cents = amount_cents + ?, stripe_session = NULL WHERE id = ?`).bind(pay.cents, job.id));
+  await env.DB.batch(list);
+  return json({ ok: true });
+}
+
+async function notifyClient(env, me, id, url) {
+  const job = await getJob(env, id);
+  const link = url.origin + '/portal/';
+  const text = 'Hi ' + job.client_name + ',\n\nYour drawings for ' + job.address + ' are ready to view.\n\n' +
+    'Open ' + link + ' and sign in with this email address (' + job.client_email + '). We will email you a one-time code; there is no password.\n\n' +
+    (job.paid
+      ? 'Your files are ready to download.'
+      : 'You can look through the preview drawings right away. The final PDF and DWG files unlock as soon as the balance of ' +
+        money(job.amount_cents) + ' is paid.') +
+    '\n\nThank you,\nAs-Built Company';
+  if (!(await sendEmail(env, job.client_email, 'Your drawings are ready: ' + job.address, text))) {
+    throw new HttpError(502, 'The email could not be sent.');
+  }
+  await env.DB.prepare(`UPDATE jobs SET notified_at = ? WHERE id = ?`).bind(Date.now(), id).run();
+  return json({ ok: true });
+}
+
+async function saveSettings(request, env) {
+  const b = await body(request);
+  await env.DB.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('pay_note', ?)`)
+    .bind(String(b.payNote || '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, 1500)).run();
+  return json({ ok: true });
+}
+
+// ---------------------------------------------------------------- files (all kept in the private bucket)
+
+function uploadSize(request, max) {
+  const n = Number(request.headers.get('Content-Length'));
+  if (!Number.isFinite(n) || n <= 0) throw new HttpError(411, 'The file is empty or its size is unknown.');
+  if (n > max) throw new HttpError(413, 'That file is too large.');
+  return n;
+}
+
+async function uploadFile(request, env, me, jobId, url) {
+  await getJob(env, jobId);
+  const size = uploadSize(request, MAX_UPLOAD);
+  const name = cleanText(String(url.searchParams.get('name') || '').split(/[\\/]/).pop(), 180);
+  if (!name) throw new HttpError(400, 'The file needs a name.');
+  const kind = /\.pdf$/i.test(name) ? 'pdf' : 'file';
+  const id = randomId(16);
+  const ctype = kind === 'pdf' ? 'application/pdf' : 'application/octet-stream';
+  await env.FILES.put(`jobs/${jobId}/${id}/original`, request.body, { httpMetadata: { contentType: ctype } });
+  await env.DB.prepare(`INSERT INTO files (id, job_id, kind, name, size, ctype, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, jobId, kind, name, size, ctype, Date.now()).run();
+  return json({ ok: true, id, kind });
+}
+
+async function getFile(env, id) {
+  const f = await env.DB.prepare(
+    `SELECT f.*, j.client_email AS client_email, j.paid AS paid, j.address AS address FROM files f JOIN jobs j ON j.id = f.job_id WHERE f.id = ?`).bind(id).first();
+  if (!f) throw new HttpError(404, 'File not found.');
+  return f;
+}
+
+function mayView(me, f) {
+  // A client who asks for someone else's file gets the same answer as for a file that does not exist.
+  if (!me.owner && f.client_email !== me.email) throw new HttpError(404, 'File not found.');
+}
+
+function pageNumber(v) {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_PAGES) throw new HttpError(400, 'Bad page number.');
+  return n;
+}
+
+async function putPreview(request, env, me, id, page) {
+  const f = await getFile(env, id);
+  const n = pageNumber(page);
+  uploadSize(request, MAX_PREVIEW);
+  await env.FILES.put(`jobs/${f.job_id}/${id}/p${n}.jpg`, request.body, { httpMetadata: { contentType: 'image/jpeg' } });
+  await env.DB.prepare(`UPDATE files SET pages = MAX(pages, ?) WHERE id = ?`).bind(n, id).run();
+  return json({ ok: true });
+}
+
+async function getPreview(env, me, id, page) {
+  const f = await getFile(env, id);
+  mayView(me, f);
+  const obj = await env.FILES.get(`jobs/${f.job_id}/${id}/p${pageNumber(page)}.jpg`);
+  if (!obj) throw new HttpError(404, 'Preview not found.');
+  return new Response(obj.body, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' } });
+}
+
+async function deleteFile(env, me, id) {
+  const f = await getFile(env, id);
+  await wipe(env, `jobs/${f.job_id}/${id}/`);
+  await env.DB.prepare(`DELETE FROM files WHERE id = ?`).bind(id).run();
+  return json({ ok: true });
+}
+
+// Step 1 of a download: signed in + allowed + paid -> a link that works for 5 minutes.
+async function fileLink(request, env, me, id) {
+  const f = await getFile(env, id);
+  mayView(me, f);
+  if (!me.owner && !f.paid) throw new HttpError(402, 'This file unlocks after payment.');
+  const now = Date.now();
+  const logId = randomId(9);
+  await env.DB.prepare(
+    `INSERT INTO downloads (id, job_id, address, file_id, file_name, file_size, email, role, link_at, link_ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(logId, f.job_id, f.address, id, f.name, f.size, me.email, me.owner ? 'owner' : 'client', now, clientIp(request)).run();
+  const payload = id + '.' + (Math.floor(now / 1000) + LINK_SECONDS) + '.' + (me.owner ? 'o' : 'c') + '.' + logId;
+  return json({ url: '/api/dl/' + payload + '.' + (await hmacHex(state.key, payload)) });
+}
+
+function clientIp(request) {
+  return cleanText(request.headers.get('CF-Connecting-IP'), 64) || null;
+}
+
+// Step 2: the link itself. Checked again here, so a link made before a job is re-locked stops working.
+async function download(request, env, token) {
+  const gone = new HttpError(403, 'This download link has expired. Please go back and press Download again.');
+  const parts = token.split('.');
+  if (parts.length !== 5) throw gone;
+  const payload = parts.slice(0, 4).join('.');
+  if (!safeEqual(parts[4], await hmacHex(state.key, payload))) throw gone;
+  if (!/^\d+$/.test(parts[1]) || Number(parts[1]) * 1000 < Date.now()) throw gone;
+  const f = await getFile(env, parts[0]);
+  if (parts[2] !== 'o' && !f.paid) throw gone;
+  const obj = await env.FILES.get(`jobs/${f.job_id}/${f.id}/original`);
+  if (!obj) throw new HttpError(404, 'File not found.');
+  // Record that the file was really sent: first time and address are kept, later uses only count up.
+  await env.DB.prepare(`UPDATE downloads SET at = COALESCE(at, ?), ip = COALESCE(ip, ?), ua = COALESCE(ua, ?), hits = hits + 1 WHERE id = ?`)
+    .bind(Date.now(), clientIp(request), cleanText(request.headers.get('User-Agent'), 300) || null, parts[3]).run();
+  const ascii =f.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return new Response(obj.body, {
+    headers: {
+      'Content-Type': f.ctype || 'application/octet-stream',
+      'Content-Length': String(obj.size),
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+// ---------------------------------------------------------------- Stripe
+
+async function checkout(env, me, id, url) {
+  const job = await getJob(env, id);
+  if (!me.owner && job.client_email !== me.email) throw new HttpError(404, 'Job not found.');
+  if (job.paid) throw new HttpError(400, 'This job is already paid.');
+  if (!env.STRIPE_SECRET_KEY || !env.STRIPE_WEBHOOK_SECRET) throw new HttpError(503, 'Online payment is not set up yet.');
+  if (job.amount_cents < 50) throw new HttpError(400, 'There is no balance to pay online.');
+
+  const q = new URLSearchParams();
+  q.set('mode', 'payment');
+  q.set('success_url', url.origin + '/portal/?paid=1');
+  q.set('cancel_url', url.origin + '/portal/');
+  q.set('customer_email', job.client_email);
+  q.set('client_reference_id', job.id);
+  q.set('metadata[job_id]', job.id);
+  q.set('payment_intent_data[metadata][job_id]', job.id);
+  q.set('line_items[0][quantity]', '1');
+  q.set('line_items[0][price_data][currency]', 'usd');
+  q.set('line_items[0][price_data][unit_amount]', String(job.amount_cents));
+  q.set('line_items[0][price_data][product_data][name]', 'As-built drawings: ' + job.address);
+  q.set('line_items[1][quantity]', '1');
+  q.set('line_items[1][price_data][currency]', 'usd');
+  q.set('line_items[1][price_data][unit_amount]', String(cardFee(job.amount_cents)));
+  q.set('line_items[1][price_data][product_data][name]', 'Card processing fee (' + CARD_FEE_PERCENT + '%)');
+  // Cards only (credit and debit). Bank transfer, Zelle, PayPal and Venmo are paid to the owner directly
+  // and released with "Mark paid". On Stripe API versions from 2026-09-30 the card-only filter is
+  // allowed_payment_method_types (payment_method_types is no longer accepted), so the version is pinned.
+  q.set('allowed_payment_method_types[0]', 'card');
+  const r = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+    method: 'POST',
+    headers: { Authorization: 'Basic ' + btoa(env.STRIPE_SECRET_KEY + ':'), 'Content-Type': 'application/x-www-form-urlencoded',
+      'Stripe-Version': STRIPE_VERSION },
+    body: q.toString(),
+  });
+  const s = await r.json().catch(() => null);
+  if (!r.ok || !s || !s.url) {
+    console.error('stripe checkout failed', r.status, s && s.error && s.error.message);
+    throw new HttpError(502, 'The payment page could not be opened. Please try again or use another way to pay.');
+  }
+  await env.DB.prepare(`UPDATE jobs SET stripe_session = ? WHERE id = ?`).bind(s.id, job.id).run();
+  return json({ url: s.url });
+}
+
+async function stripeSigned(payload, header, secret) {
+  let t = '';
+  const sigs = [];
+  for (const part of String(header || '').split(',')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    const k = part.slice(0, i).trim();
+    if (k === 't') t = part.slice(i + 1).trim();
+    else if (k === 'v1') sigs.push(part.slice(i + 1).trim());
+  }
+  if (!/^\d+$/.test(t) || !sigs.length) return false;
+  if (Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
+  const want = await hmacHex(secret, t + '.' + payload);
+  return sigs.some((s) => safeEqual(s, want));
+}
+
+async function stripeWebhook(request, env) {
+  if (!env.STRIPE_WEBHOOK_SECRET) throw new HttpError(503, 'Online payment is not set up yet.');
+  const payload = await request.text();
+  if (!(await stripeSigned(payload, request.headers.get('Stripe-Signature'), env.STRIPE_WEBHOOK_SECRET))) {
+    throw new HttpError(400, 'Bad signature.');
+  }
+  let ev;
+  try { ev = JSON.parse(payload); } catch (e) { throw new HttpError(400, 'Bad payload.'); }
+  const s = ev && ev.data && ev.data.object;
+  const type = ev && ev.type;
+  if (!s || (type !== 'checkout.session.completed' && type !== 'checkout.session.async_payment_succeeded' &&
+             type !== 'checkout.session.async_payment_failed')) return json({ received: true });
+
+  const jobId = (s.metadata && s.metadata.job_id) || s.client_reference_id || '';
+  const job = jobId && await env.DB.prepare(`SELECT * FROM jobs WHERE id = ?`).bind(jobId).first();
+  if (!job) return json({ received: true });
+
+  if (type === 'checkout.session.async_payment_failed') {
+    await env.DB.prepare(`UPDATE jobs SET pending = 0 WHERE id = ?`).bind(job.id).run();
+    await tellOwner(env, 'Bank payment FAILED: ' + job.address,
+      'The bank transfer from ' + job.client_name + ' for ' + job.address + ' did not go through. The files are still locked.');
+  } else if (s.payment_status === 'unpaid') {
+    // Bank transfer started but not received yet: keep locked, show "processing".
+    await env.DB.prepare(`UPDATE jobs SET pending = 1 WHERE id = ? AND paid = 0`).bind(job.id).run();
+  } else if (s.currency !== 'usd' || !(s.amount_total >= job.amount_cents + cardFee(job.amount_cents))) {
+    console.error('stripe amount mismatch', job.id, s.amount_total, job.amount_cents);
+    await tellOwner(env, 'Payment needs a look: ' + job.address,
+      'Stripe reported a payment of ' + money(s.amount_total || 0) + ' for ' + job.address + ', but the balance is ' +
+      money(job.amount_cents) + ' plus the ' + CARD_FEE_PERCENT + '% card fee (' +
+      money(job.amount_cents + cardFee(job.amount_cents)) + '). The files were NOT unlocked. Check Stripe, then use Mark paid if it is right.');
+  } else {
+    const wasPaid = !!job.paid;
+    if (!wasPaid) await env.DB.batch(release(env, job, 'stripe', typeof s.payment_intent === 'string' ? s.payment_intent : null, Date.now()));
+    if (!wasPaid) {
+      await tellOwner(env, 'Paid online: ' + job.address,
+        job.client_name + ' paid ' + money(s.amount_total) + ' for ' + job.address + ' through Stripe (balance ' +
+        money(job.amount_cents) + ' plus the ' + CARD_FEE_PERCENT + '% card fee). The files are unlocked.');
+    }
+  }
+  return json({ received: true });
+}
+
+async function tellOwner(env, subject, text) {
+  const to = owners(env)[0];
+  if (!to || !env.RESEND_API_KEY) return;
+  try { await sendEmail(env, to, subject, text); } catch (e) { console.error('owner email failed', e); }
+}
