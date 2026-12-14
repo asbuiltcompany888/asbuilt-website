@@ -928,6 +928,39 @@
     });
   });
 
+  /* The pop-up after a signed quote is sent: thank you, check your email, and the client account. */
+  function thankYou(d, q, saved) {
+    var back = el('div', 'iq-modal iq-no-print');
+    back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true'); back.setAttribute('aria-label', 'Thank you');
+    var box = el('div', 'iq-modal-box');
+    box.appendChild(el('h3', 'iq-modal-title', 'Thank you, ' + d.name + '!'));
+    box.appendChild(el('p', null, 'Your signed quote has been sent to us. We’ll contact you to schedule the site visit.'));
+    if (saved && saved.emailed) box.appendChild(el('p', null, 'Please check your email (' + d.email + ') for a copy of your signed quote.'));
+    var dep = el('p', 'iq-modal-due');
+    dep.appendChild(el('strong', null, 'Next step: your 20% deposit of ' + money(q.deposit) + ' is due now, before the project starts.'));
+    dep.appendChild(document.createTextNode(saved && saved.emailed ? ' See your email for how to pay.' : ' We will send you the payment details.'));
+    box.appendChild(dep);
+    var bar = el('div', 'iq-actions');
+    if (saved) {
+      box.appendChild(el('p', null, 'We also set up your client account. Sign in with your email address, no password needed, to get your drawings when they are ready.'));
+      var go = el('a', 'btn', 'Open my client account');
+      go.href = '/portal/'; go.target = '_blank'; go.rel = 'noopener';
+      bar.appendChild(go);
+    }
+    var close = el('button', 'btn btn-secondary', 'Close');
+    close.type = 'button';
+    function shut() { if (back.parentNode) back.parentNode.removeChild(back); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') shut(); }
+    close.addEventListener('click', shut);
+    back.addEventListener('click', function (e) { if (e.target === back) shut(); });
+    document.addEventListener('keydown', onKey);
+    bar.appendChild(close);
+    box.appendChild(bar);
+    back.appendChild(box);
+    document.body.appendChild(back);
+    close.focus();
+  }
+
   /* Draw the result screen. `when` is set when a quote is reopened from its emailed link. */
   function present(d, q, reason, when) {
     out.textContent = '';
@@ -999,6 +1032,7 @@
             astatus.textContent = 'Thank you, ' + d.name + '. Your signed quote has been sent. ' +
               (savedInfo && savedInfo.emailed ? 'We emailed a signed copy to ' + d.email + '. ' : '') +
               'We’ll contact you to schedule the site visit. Use “Download / print PDF” to keep your signed copy.';
+            thankYou(d, q, savedInfo);
           } else {
             sendBtn.disabled = false; clearBtn.disabled = false;
             astatus.textContent = 'We couldn’t send it automatically. Please use “Download / print PDF” and email the signed quote to jonathan@asbuiltcompany.com.';
