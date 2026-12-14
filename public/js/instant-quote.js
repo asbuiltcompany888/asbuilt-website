@@ -725,6 +725,17 @@
     sheet.iqSign = {
       isSigned: function () { return signed; },
       lock: function () { locked = true; sheet.className += ' iq-sign-locked'; },
+      // The drawn signature as a PNG picture (text form), for saving with the signed quote.
+      image: function () { try { return signed ? pad.toDataURL('image/png') : ''; } catch (err) { return ''; } },
+      // Show a saved signature in the box (owner viewing a signed quote). dateText is the signing date.
+      showSaved: function (img, dateText) {
+        setup();
+        var r = pad.getBoundingClientRect();
+        ctx.clearRect(0, 0, r.width, r.height);
+        ctx.drawImage(img, 0, 0, r.width, r.height);
+        signed = true; locked = true; hint.hidden = true; dateVal.textContent = dateText;
+        sheet.className += ' iq-signed iq-sign-locked';
+      },
       clear: function () {
         if (locked) return;
         if (ctx) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, pad.width, pad.height); ctx.restore(); }
@@ -852,7 +863,21 @@
   }
 
   /* signedAt: set when the customer has signed the quote on screen and is sending their acceptance. */
-  function send(d, q, reason, signedAt, link) {
+  /* Keep the signed quote (with the drawn signature) in the private client portal, so the owner can
+     open it and the customer gets a signed copy by email. Resolves to { url, view, emailed }, or null
+     when it could not be saved. Never blocks the team email. */
+  function saveSigned(d, q, signature) {
+    if (!signature || !/^https?:$/.test(location.protocol)) return Promise.resolve(null);
+    return fetch('/api/quotes/signed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: packQuote(d, q), signature: signature, number: quoteNumber(d) })
+    }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return j && j.url ? j : null; })
+      .catch(function () { return null; });
+  }
+
+  function send(d, q, reason, signedAt, link, saved) {
     var key = val('access_key');
     if (!key) return Promise.resolve(false);
     if (form.elements['botcheck'].checked) return Promise.resolve(false);
@@ -862,7 +887,10 @@
     if (signedAt) {
       subject = 'QUOTE ACCEPTED AND SIGNED ' + money(q.total) + ' - ' + d.street + ', ' + d.city;
       message = 'QUOTE ACCEPTED. ' + d.name + ' signed this quote on screen on ' + signedAt + '.\n' +
-        'The drawn signature is on the customer\'s copy of the quote; it cannot be attached to this email.\n\n' + message;
+        (saved
+          ? 'Signed quote with the signature:\n' + saved.view + '\n\nIn the portal (Signed quotes, add as job):\n' + saved.url + '\n\n' +
+            (saved.emailed ? 'A signed copy was emailed to ' + d.email + '.\n\n' : 'The signed copy could NOT be emailed to the customer.\n\n')
+          : 'The drawn signature is on the customer\'s copy of the quote; it could not be saved to the portal.\n\n') + message;
     }
     return fetch('https://api.web3forms.com/submit', {
       method: 'POST',
@@ -894,10 +922,6 @@
       status.textContent = ok
         ? 'A copy of this request has been sent to our team. We’ll follow up to schedule your site visit.'
         : 'We couldn’t send your request automatically. Please email this quote to hello@asbuiltcompany.com or call (626) 625-9247.';
-      if (!q) return;
-      emailCustomer(d, q, link).then(function (sent) {
-        if (sent) status.textContent += ' We also emailed this quote to ' + d.email + ' with a link to sign it later.';
-      });
     });
   });
 
@@ -911,6 +935,17 @@
       print.type = 'button';
       print.addEventListener('click', function () { window.print(); });
       bar.appendChild(print);
+      // The customer is emailed the unsigned quote only when they ask for it here.
+      var mail = el('button', 'btn btn-secondary iq-mailme', 'Email me this quote');
+      mail.type = 'button';
+      mail.addEventListener('click', function () {
+        mail.disabled = true; mail.textContent = 'Sending…';
+        emailCustomer(d, q, quoteLink(d, q)).then(function (sent) {
+          mail.textContent = sent ? 'Sent to ' + d.email : 'Could not send. Try again';
+          mail.disabled = sent;
+        });
+      });
+      bar.appendChild(mail);
     }
     var again = el('button', 'btn btn-secondary', when ? 'Start a new quote' : 'Change details');
     again.type = 'button';
@@ -950,10 +985,17 @@
         }
         sendBtn.disabled = true; clearBtn.disabled = true;
         astatus.textContent = 'Sending your signed quote…';
-        send(d, q, null, new Date().toLocaleString('en-US')).then(function (ok) {
+        var signedAt = new Date().toLocaleString('en-US');
+        var savedInfo = null;
+        saveSigned(d, q, sheetEl.iqSign.image()).then(function (saved) {
+          savedInfo = saved;
+          return send(d, q, null, signedAt, null, saved);
+        }).then(function (ok) {
           if (ok) {
             sheetEl.iqSign.lock();
-            astatus.textContent = 'Thank you, ' + d.name + '. Your signed quote has been sent. We’ll contact you to schedule the site visit. Use “Download / print PDF” to keep your signed copy.';
+            astatus.textContent = 'Thank you, ' + d.name + '. Your signed quote has been sent. ' +
+              (savedInfo && savedInfo.emailed ? 'We emailed a signed copy to ' + d.email + '. ' : '') +
+              'We’ll contact you to schedule the site visit. Use “Download / print PDF” to keep your signed copy.';
           } else {
             sendBtn.disabled = false; clearBtn.disabled = false;
             astatus.textContent = 'We couldn’t send it automatically. Please use “Download / print PDF” and email the signed quote to jonathan@asbuiltcompany.com.';
@@ -979,9 +1021,36 @@
 
   // Opened from the link in the customer's quote email: show that quote again so it can be signed.
   (function () {
-    var m = /^#q=([A-Za-z0-9_-]+)$/.exec(location.hash);
+    var m = /^#q=([A-Za-z0-9_-]+)(?:&signed=([A-Za-z0-9_-]+)(?:&k=([a-f0-9]+))?)?$/.exec(location.hash);
     var saved = m ? unpackQuote(m[1]) : null;
     if (!saved) return;
     present(saved.d, saved.q, '', saved.t);
+    if (!m[2]) return;
+    // Owner view of a signed quote: put the saved signature in the box. Only a signed-in owner gets it.
+    var accept = out.querySelector('.iq-accept'), sheetEl = out.querySelector('.iq-sheet');
+    if (accept) accept.hidden = true;
+    var mailBtn = out.querySelector('.iq-mailme');
+    if (mailBtn) mailBtn.style.display = 'none';
+    var note = el('p', 'iq-status iq-no-print', 'Loading the signature…');
+    out.insertBefore(note, out.firstChild);
+    fetch('/api/quotes/signed/' + encodeURIComponent(m[2]) + '/signature' + (m[3] ? '?k=' + m[3] : ''), { credentials: 'same-origin' })
+      .then(function (r) {
+        if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'signin' : 'missing');
+        var when = r.headers.get('X-Signed-At');
+        return r.blob().then(function (b) { return { blob: b, when: when }; });
+      })
+      .then(function (got) {
+        var img = new Image();
+        img.onload = function () {
+          if (sheetEl && sheetEl.iqSign) sheetEl.iqSign.showSaved(img, got.when ? fmtDate(new Date(Number(got.when))) : '');
+          note.textContent = 'Signed quote' + (got.when ? ', signed ' + new Date(Number(got.when)).toLocaleString('en-US') : '') + '. Use “Download / print PDF” to save it.';
+        };
+        img.src = URL.createObjectURL(got.blob);
+      })
+      .catch(function (e) {
+        note.textContent = e.message === 'signin'
+          ? 'To see the signature, sign in on the owner page first, then open this link again.'
+          : 'The signature for this quote could not be found.';
+      });
   })();
 })();
