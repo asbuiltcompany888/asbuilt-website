@@ -55,6 +55,12 @@ const SCHEMA = [
      id TEXT PRIMARY KEY, job_id TEXT NOT NULL, cents INTEGER NOT NULL, method TEXT NOT NULL, note TEXT,
      ref TEXT, final INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS payments_job ON payments (job_id)`,
+  // Quotes signed on the website quote page. code = the packed quote (the part after #q= in a quote link);
+  // the drawn signature is a PNG in the private bucket at signed/<id>.png.
+  `CREATE TABLE IF NOT EXISTS signed_quotes (
+     id TEXT PRIMARY KEY, code TEXT NOT NULL, number TEXT, name TEXT NOT NULL, email TEXT NOT NULL, address TEXT NOT NULL,
+     total_cents INTEGER NOT NULL DEFAULT 0, deposit_cents INTEGER NOT NULL DEFAULT 0, signed_at INTEGER NOT NULL,
+     ip TEXT, ua TEXT, job_id TEXT)`,
 ];
 
 const state = { ready: false, key: null };
@@ -100,8 +106,23 @@ async function api(request, env, url) {
     if (p[1] === 'logout') return authLogout(request, env);
   }
 
+  // The quote page (no sign-in) hands in a signed quote.
+  if (p[0] === 'quotes' && p[1] === 'signed' && p.length === 2 && m === 'POST') return saveSignedQuote(request, env, url);
+  // The signature picture: for whoever holds the key from the signed-quote email, or a signed-in owner.
+  if (p[0] === 'quotes' && p[1] === 'signed' && p.length === 4 && p[3] === 'signature' && m === 'GET') {
+    const k = url.searchParams.get('k') || '';
+    if (!(k && safeEqual(k, await signedKey(p[2])))) {
+      const who = await getSession(request, env);
+      if (!who) throw new HttpError(401, 'Please sign in.');
+      owner(who);
+    }
+    return signedSignature(env, p[2]);
+  }
+
   const me = await getSession(request, env);
   if (!me) throw new HttpError(401, 'Please sign in.');
+
+  if (p[0] === 'quotes' && p[1] === 'signed' && p.length === 3 && m === 'DELETE') return deleteSignedQuote(env, owner(me), p[2]);
 
   if (p[0] === 'jobs') {
     if (p.length === 1 && m === 'GET') return listJobs(env, me);
@@ -310,12 +331,20 @@ async function listJobs(env, me) {
     ? (await env.DB.prepare(`SELECT * FROM downloads WHERE role = 'client' AND at IS NOT NULL ORDER BY at DESC`).all()).results
     : [];
   const payments = me.owner ? (await env.DB.prepare(`SELECT * FROM payments ORDER BY at`).all()).results : [];
+  const signed = me.owner ? (await env.DB.prepare(`SELECT * FROM signed_quotes ORDER BY signed_at DESC`).all()).results : [];
+  const keys = {};
+  for (const s of signed) keys[s.id] = await signedKey(s.id);
   return json({
     email: me.email,
     owner: me.owner,
     cardPayments: !!(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET),
     cardFeePercent: CARD_FEE_PERCENT,
     payNote: payNote || '',
+    signedQuotes: me.owner ? signed.map((s) => ({
+      id: s.id, number: s.number || '', name: s.name, email: s.email, address: s.address, totalCents: s.total_cents,
+      depositCents: s.deposit_cents, signedAt: s.signed_at, ip: s.ip || '', device: s.ua || '', jobId: s.job_id || '',
+      sheet: '/quote/#q=' + s.code + '&signed=' + s.id + '&k=' + keys[s.id],
+    })) : undefined,
     jobs: jobs.map((j) => {
       const out = {
         id: j.id, address: j.address, clientName: j.client_name, amountCents: j.amount_cents,
@@ -326,6 +355,8 @@ async function listJobs(env, me) {
       };
       if (me.owner) {
         out.clientEmail = j.client_email; out.paidMethod = j.paid_method; out.notifiedAt = j.notified_at; out.stripeRef = j.stripe_ref;
+        const sq = signed.find((s) => s.job_id === j.id);
+        out.signedSheet = sq ? '/quote/#q=' + sq.code + '&signed=' + sq.id + '&k=' + keys[sq.id] : '';
         out.payments = payments.filter((x) => x.job_id === j.id).map((x) => ({
           id: x.id, cents: x.cents, method: x.method, note: x.note || '', at: x.at, final: !!x.final, ref: x.ref || '',
         }));
@@ -367,6 +398,8 @@ async function createJob(request, env) {
     list.push(env.DB.prepare(`INSERT INTO payments (id, job_id, cents, method, note, final, at) VALUES (?, ?, ?, ?, 'Deposit', 0, ?)`)
       .bind(randomId(16), id, dep, cleanText(b.depositMethod, 30) || 'other', Date.now()));
   }
+  // Made from a signed website quote: tie the two together.
+  if (b.signedQuote) list.push(env.DB.prepare(`UPDATE signed_quotes SET job_id = ? WHERE id = ?`).bind(id, String(b.signedQuote)));
   await env.DB.batch(list);
   return json({ ok: true, id });
 }
@@ -403,6 +436,7 @@ async function deleteJob(env, me, id) {
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM files WHERE job_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM payments WHERE job_id = ?`).bind(id),
+    env.DB.prepare(`UPDATE signed_quotes SET job_id = NULL WHERE job_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM jobs WHERE id = ?`).bind(id),
   ]);
   return json({ ok: true });
@@ -491,6 +525,92 @@ async function notifyClient(env, me, id, url) {
     throw new HttpError(502, 'The email could not be sent.');
   }
   await env.DB.prepare(`UPDATE jobs SET notified_at = ? WHERE id = ?`).bind(Date.now(), id).run();
+  return json({ ok: true });
+}
+
+// ---------------------------------------------------------------- signed quotes from the website quote page
+
+const MAX_QUOTE_CODE = 24000;
+const MAX_SIGNATURE = 400 * 1024;
+
+// The key in a signed-quote link. Only the Worker can make it, so the signature opens only from our emails.
+async function signedKey(id) {
+  return (await hmacHex(state.key, 'signed-quote:' + id)).slice(0, 32);
+}
+
+function unpackQuoteCode(code) {
+  try {
+    let b = code.replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    const bin = atob(b);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const o = JSON.parse(new TextDecoder().decode(bytes));
+    return o && o.v === 1 && o.d && o.d.name && o.q && Array.isArray(o.q.rows) && o.q.rows.length ? o : null;
+  } catch (e) { return null; }
+}
+
+async function saveSignedQuote(request, env, url) {
+  const b = await body(request);
+  const code = String(b.code || '');
+  const sig = String(b.signature || '');
+  if (!/^[A-Za-z0-9_-]{20,}$/.test(code) || code.length > MAX_QUOTE_CODE) throw new HttpError(400, 'Bad quote.');
+  const o = unpackQuoteCode(code);
+  if (!o) throw new HttpError(400, 'Bad quote.');
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(sig);
+  if (!m || m[1].length > MAX_SIGNATURE * 1.4) throw new HttpError(400, 'Bad signature.');
+  const bin = atob(m[1]);
+  if (bin.length < 100 || bin.length > MAX_SIGNATURE || bin.slice(1, 4) !== 'PNG') throw new HttpError(400, 'Bad signature.');
+  const png = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) png[i] = bin.charCodeAt(i);
+
+  const email = cleanEmail(o.d.email);
+  const name = cleanText(o.d.name, 120);
+  if (!email || !name) throw new HttpError(400, 'Bad quote.');
+  const address = cleanText([o.d.street, o.d.city, [o.d.state, o.d.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), 200) || 'No address';
+  const cents = (v) => { const n = Math.round(Number(v) * 100); return Number.isFinite(n) && n >= 0 && n <= 100000000 ? n : 0; };
+
+  // Anyone can reach this, so keep it small: a few per visitor per hour, a cap per day.
+  const now = Date.now();
+  const ip = clientIp(request);
+  const hour = await env.DB.prepare(`SELECT COUNT(*) AS n FROM signed_quotes WHERE ip = ? AND signed_at > ?`).bind(ip, now - 3600e3).first('n');
+  const day = await env.DB.prepare(`SELECT COUNT(*) AS n FROM signed_quotes WHERE signed_at > ?`).bind(now - 86400e3).first('n');
+  if (hour >= 6 || day >= 150) throw new HttpError(429, 'Too many signed quotes. Please email us instead.');
+
+  const id = randomId(12);
+  await env.FILES.put(`signed/${id}.png`, png.buffer, { httpMetadata: { contentType: 'image/png' } });
+  await env.DB.prepare(
+    `INSERT INTO signed_quotes (id, code, number, name, email, address, total_cents, deposit_cents, signed_at, ip, ua)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(id, code, cleanText(b.number, 40), name, email, address, cents(o.q.total), cents(o.q.deposit), now, ip,
+    cleanText(request.headers.get('User-Agent'), 300)).run();
+  const view = url.origin + '/quote/#q=' + code + '&signed=' + id + '&k=' + (await signedKey(id));
+  // The client's own signed copy. Best effort: the quote is saved even if this email fails.
+  let emailed = false;
+  try {
+    const dollars = (v) => money(cents(v));
+    const lines = o.q.rows.slice(0, 40).map((r) => cleanText(r && r.desc, 120) + ': ' + dollars(r && r.amount));
+    emailed = await sendEmail(env, email, 'Your signed As-Built Company quote for ' + address,
+      'Hi ' + name + ',\n\nThank you. We received your signed quote for ' + address + '.\n\n' + lines.join('\n') +
+      '\n\nTotal: ' + dollars(o.q.total) + '\nDeposit (20%): ' + dollars(o.q.deposit) +
+      '\n\nYour signed copy, with your signature:\n' + view +
+      '\n\nWe will contact you to schedule the site visit. Questions? Reply to this email or call (626) 625-9247.\n\nAs-Built Company');
+  } catch (e) { console.error('signed quote email failed', e && e.message); }
+  return json({ ok: true, id, url: url.origin + '/portal/admin/#signed=' + id, view, emailed });
+}
+
+async function signedSignature(env, id) {
+  const row = await env.DB.prepare(`SELECT id, signed_at FROM signed_quotes WHERE id = ?`).bind(id).first();
+  const obj = row && await env.FILES.get(`signed/${row.id}.png`);
+  if (!obj) throw new HttpError(404, 'Signed quote not found.');
+  return new Response(obj.body, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store', 'X-Signed-At': String(row.signed_at) } });
+}
+
+async function deleteSignedQuote(env, me, id) {
+  const row = await env.DB.prepare(`SELECT id FROM signed_quotes WHERE id = ?`).bind(id).first();
+  if (!row) throw new HttpError(404, 'Signed quote not found.');
+  await env.FILES.delete([`signed/${row.id}.png`]);
+  await env.DB.prepare(`DELETE FROM signed_quotes WHERE id = ?`).bind(row.id).run();
   return json({ ok: true });
 }
 
