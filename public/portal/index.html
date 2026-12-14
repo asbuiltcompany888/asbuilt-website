@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Client Files | As-Built Company</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/portal/portal.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">AS-BUILT<small>COMPANY</small></a>
+  <div class="who hide" id="who"><span id="who-email"></span><button type="button" id="signout">Sign out</button></div>
+</header>
+<main>
+  <h1>Your drawings</h1>
+
+  <section class="card hide" id="signin">
+    <form id="f-email">
+      <p class="lead">Enter the email address we have for you. We will email you a 6-digit code. No password needed.</p>
+      <label for="email">Email address</label>
+      <input type="email" id="email" autocomplete="email" required>
+      <p style="margin-top:14px"><button class="btn wide" id="b-email" type="submit">Email me a code</button></p>
+      <p class="msg" id="m-email" role="status"></p>
+    </form>
+    <form id="f-code" class="hide">
+      <p class="lead">If <strong id="sent-to"></strong> has drawings with us, a code is on its way. It can take a minute. Check your spam folder too.</p>
+      <label for="code">6-digit code</label>
+      <input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required>
+      <p style="margin-top:14px"><button class="btn wide" id="b-code" type="submit">Sign in</button></p>
+      <p class="msg" id="m-code" role="status"></p>
+      <p><button class="btn ghost small" type="button" id="again">Use a different email or send a new code</button></p>
+    </form>
+  </section>
+
+  <div id="notice"></div>
+  <div id="jobs"></div>
+
+  <p class="foot">Questions? Call <a href="tel:+16266259247">(626) 625-9247</a> or email <a href="mailto:hello@asbuiltcompany.com">hello@asbuiltcompany.com</a>.</p>
+</main>
+<script src="/portal/common.js"></script>
+<script src="/portal/portal.js"></script>
+</body>
+</html>
