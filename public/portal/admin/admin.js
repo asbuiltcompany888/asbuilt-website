@@ -30,15 +30,44 @@
     renderLedger(d);
     renderQuotes(d);
     renderTodo(d);
+    renderQr(d);
+  }
+
+  // Payment QR codes: one slot each for Zelle, PayPal and Venmo.
+  function renderQr(d) {
+    var have = {};
+    (d.payQr || []).forEach(function (q) { have[q.kind] = q; });
+    var box = $('qr-slots');
+    box.replaceChildren.apply(box, [['zelle', 'Zelle'], ['paypal', 'PayPal'], ['venmo', 'Venmo']].map(function (k) {
+      var q = have[k[0]];
+      var pick = el('input', { type: 'file', accept: 'image/png,image/jpeg', class: 'hide', 'aria-label': k[1] + ' QR code picture', onchange: function () {
+        var f = pick.files[0];
+        if (!f) return;
+        P.say($('m-qr'), 'Uploading the ' + k[1] + ' code…');
+        P.api('PUT', 'settings/qr/' + k[0], f).then(function () { P.say($('m-qr'), k[1] + ' code saved.', 'ok'); return load(); })
+          .catch(function (e) { P.say($('m-qr'), e.message, 'err'); });
+      } });
+      return el('figure', { class: 'qr' }, [
+        q ? el('img', { src: '/api/pay/qr/' + k[0] + '?v=' + encodeURIComponent(q.v), alt: k[1] + ' QR code' })
+          : el('div', { class: 'qr-empty', text: 'No ' + k[1] + ' code yet' }),
+        el('figcaption', { text: k[1] }),
+        pick,
+        el('button', { class: 'btn ghost small', type: 'button', text: q ? 'Replace' : 'Upload', onclick: function () { pick.click(); } }),
+        q ? el('button', { class: 'btn danger small', type: 'button', style: 'margin-left:6px', text: 'Remove', onclick: function () {
+          if (!confirm('Remove the ' + k[1] + ' QR code? Clients will no longer see it.')) return;
+          P.api('DELETE', 'settings/qr/' + k[0]).then(load).catch(function (e) { P.say($('m-qr'), e.message, 'err'); });
+        } }) : null,
+      ]);
+    }));
   }
 
   // Things that need the owner's attention, in plain words, above the tabs.
   function renderTodo(d) {
     var box = $('todo'), items = [];
     var waiting = (d.signedQuotes || []).filter(function (s) { return !s.jobId; });
-    if (!d.payNote) items.push(el('p', { class: 'msg err' }, [
+    if (!d.payNote && !(d.payQr || []).length) items.push(el('p', { class: 'msg err' }, [
       el('strong', { text: 'Your payment instructions are empty. ' }),
-      document.createTextNode('Clients are told "we will send you the payment details" instead of how to pay. '),
+      document.createTextNode('Clients are only told about paying on site by check or cash. Add your QR codes or payment details. '),
       el('button', { class: 'btn ghost small', type: 'button', text: 'Fill them in', onclick: function () { showTab('jobs'); $('paynote').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('paynote').focus(); } })]));
     if (waiting.length) items.push(el('p', { class: 'msg' }, [
       el('strong', { text: waiting.length === 1 ? '1 signed quote is waiting. ' : waiting.length + ' signed quotes are waiting. ' }),
