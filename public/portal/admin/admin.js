@@ -28,6 +28,57 @@
     var ask = releaseAsk(d.jobs);
     if (ask) { box.insertBefore(ask, box.firstChild); showTab('jobs'); }
     renderLedger(d);
+    renderQuotes(d);
+  }
+
+  // ---- signed quotes from the website quote page ----
+
+  var wantSigned = (new URLSearchParams(location.hash.replace(/^#/, ''))).get('signed') || '';
+  function renderQuotes(d) {
+    var list = $('q-list'), quotes = d.signedQuotes || [];
+    $('t-quotes').textContent = 'Signed quotes' + (quotes.length ? ' (' + quotes.length + ')' : '');
+    if (!quotes.length) { list.replaceChildren(el('p', { class: 'lead', text: 'No signed quotes yet.' })); return; }
+    list.replaceChildren.apply(list, quotes.map(function (s) {
+      var msg = el('p', { class: 'msg', role: 'status' });
+      var job = d.jobs.filter(function (j) { return j.id === s.jobId; })[0];
+      var kids = [
+        el('div', { class: 'lhead' }, [el('div', { class: 'laddr', text: s.address }),
+          job ? el('span', { class: 'badge paid', text: 'Job added' }) : el('span', { class: 'badge wait', text: 'Not a job yet' })]),
+        el('div', { class: 'sub', text: s.name + ' · ' + s.email + (s.number ? ' · #' + s.number : '') }),
+        el('div', { class: 'sub', text: 'Signed ' + new Date(s.signedAt).toLocaleString() + (s.ip ? ' · IP ' + s.ip : '') }),
+        el('div', { class: 'lnums' }, [
+          el('div', {}, [el('span', { text: 'Quote total' }), el('b', { text: P.money(s.totalCents) })]),
+          el('div', {}, [el('span', { text: 'Deposit (20%)' }), el('b', { text: P.money(s.depositCents) })]),
+          el('div', {}, [el('span', { text: 'After deposit' }), el('b', { text: P.money(s.totalCents - s.depositCents) })]),
+        ]),
+        el('div', { class: 'row', style: 'margin-top:12px' }, [
+          el('a', { class: 'btn', href: s.sheet, target: '_blank', rel: 'noopener', text: 'Open signed quote' }),
+          job ? el('span', { class: 'sub', text: 'In the ledger as ' + job.address }) :
+            el('button', { class: 'btn ghost', type: 'button', text: 'Add as job', onclick: function (ev) {
+              var paid = confirm('Has the ' + P.money(s.depositCents) + ' deposit been received?\n\nOK = yes, the client still owes ' +
+                P.money(s.totalCents - s.depositCents) + '.\nCancel = no, the client owes the full ' + P.money(s.totalCents) + '.');
+              var b = ev.currentTarget;
+              b.disabled = true;
+              P.say(msg, 'Adding…');
+              P.api('POST', 'jobs', { clientName: s.name, clientEmail: s.email, address: s.address, signedQuote: s.id,
+                amount: ((paid ? s.totalCents - s.depositCents : s.totalCents) / 100).toFixed(2),
+                deposit: paid && s.depositCents ? (s.depositCents / 100).toFixed(2) : undefined })
+                .then(function () { showTab('jobs'); return load(); })
+                .catch(function (e) { P.say(msg, e.message, 'err'); b.disabled = false; });
+            } }),
+          el('button', { class: 'btn danger small', type: 'button', text: 'Delete', onclick: function (ev) {
+            if (!confirm('Delete the signed quote from ' + s.name + ' for ' + s.address + ', with its signature? This cannot be undone.')) return;
+            var b = ev.currentTarget;
+            b.disabled = true;
+            P.api('DELETE', 'quotes/signed/' + encodeURIComponent(s.id)).then(load).catch(function (e) { P.say(msg, e.message, 'err'); b.disabled = false; });
+          } }),
+        ]),
+        msg,
+      ];
+      return el('section', { class: 'card', style: s.id === wantSigned ? 'border:2px solid var(--blue)' : '' }, kids);
+    }));
+    // Opened from the link in the "QUOTE ACCEPTED AND SIGNED" email: go straight to it, once.
+    if (wantSigned) { showTab('quotes'); history.replaceState(null, '', location.pathname); wantSigned = ''; }
   }
 
   // ---- ledger: every job with its total, what is paid and what is owed ----
@@ -40,7 +91,7 @@
   }
   function showTab(name) {
     try { sessionStorage.setItem('abpTab', name); } catch (e) {}
-    ['ledger', 'jobs'].forEach(function (n) {
+    ['ledger', 'jobs', 'quotes'].forEach(function (n) {
       $('tab-' + n).classList.toggle('hide', n !== name);
       $('t-' + n).classList.toggle('on', n === name);
       $('t-' + n).setAttribute('aria-selected', n === name ? 'true' : 'false');
@@ -250,6 +301,7 @@
               act('Unlocking…', function () { return P.api('POST', 'jobs/' + id + '/paid', { paid: true, method: method.value }); })(ev);
             } }),
           ]),
+      j.signedSheet ? el('p', { style: 'margin:12px 0 0' }, [el('a', { class: 'btn ghost small', href: j.signedSheet, target: '_blank', rel: 'noopener', text: 'Open signed quote' })]) : el('span', {}),
       el('h3', { text: 'Download record' }),
       downloadRecord(j),
       el('div', { class: 'row', style: 'margin-top:14px' }, [
@@ -414,9 +466,10 @@
 
   $('t-ledger').addEventListener('click', function () { showTab('ledger'); });
   $('t-jobs').addEventListener('click', function () { showTab('jobs'); });
+  $('t-quotes').addEventListener('click', function () { showTab('quotes'); });
   var startTab = 'ledger';
   try { startTab = sessionStorage.getItem('abpTab') || 'ledger'; } catch (e) {}
-  showTab(startTab === 'jobs' ? 'jobs' : 'ledger');
+  showTab(startTab === 'jobs' || startTab === 'quotes' ? startTab : 'ledger');
   $('signout').addEventListener('click', P.signOut);
   load();
 })();
