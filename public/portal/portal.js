@@ -32,6 +32,21 @@
     box.replaceChildren.apply(box, d.jobs.map(function (j) { return jobCard(j, d); }).concat(quotes));
   }
 
+  // The owner's payment QR codes (Zelle, PayPal, Venmo), when uploaded.
+  function qrBlock(d) {
+    if (!d.payQr || !d.payQr.length) return null;
+    return el('div', {}, [
+      el('p', { class: 'sub', text: 'Scan a code with your phone camera or your banking app. Tap a code to make it bigger.' }),
+      el('div', { class: 'qrs' }, d.payQr.map(function (q) {
+        var src = '/api/pay/qr/' + q.kind + '?v=' + encodeURIComponent(q.v);
+        return el('figure', { class: 'qr' }, [
+          el('a', { href: src, target: '_blank', rel: 'noopener' }, [el('img', { src: src, alt: q.label + ' QR code' })]),
+          el('figcaption', { text: q.label }),
+        ]);
+      })),
+    ]);
+  }
+
   // A quote the client signed, before any drawings exist: where the project stands and what to do next.
   function quoteCard(s, d) {
     function step(text, sub) { return el('li', {}, [el('div', { text: text })].concat(sub ? [sub] : [])); }
@@ -44,10 +59,27 @@
       el('h3', { text: 'What happens next' }),
       el('ol', { class: 'steps' }, [
         step('Pay the 20% deposit of ' + P.money(s.depositCents) + '. It is due before the project starts.',
-          d.payNote ? el('p', { class: 'paynote', text: d.payNote }) : el('p', { class: 'sub', text: 'We will send you the payment details. You can also call or email us for them.' })),
+          el('div', {}, [
+            qrBlock(d),
+            d.payNote ? el('p', { class: 'paynote', text: d.payNote }) : null,
+            el('p', { class: 'paynote', text: 'On site: you can also pay the deposit at the start of our visit, with a check made out to ' +
+              (d.checkPayee || 'us') + ' for ' + P.money(s.depositCents) + ', or in cash.' }),
+            d.payNote || (d.payQr || []).length ? null : el('p', { class: 'sub', text: 'For other ways to pay, call or email us and we will send the details.' }),
+          ])),
         step('We contact you to schedule the site visit, then measure the building.'),
         step('Your drawings are posted on this page and we email you.'),
         step('You preview them, pay the balance, and download the PDF and DWG files here.'),
+      ]),
+      el('h3', { text: 'How to get ready for our visit' }),
+      el('p', { class: 'sub', text: 'A few simple things help us measure everything in one trip:' }),
+      el('ul', { class: 'steps' }, [
+        el('li', { text: 'Open all blinds and curtains.' }),
+        el('li', { text: 'Turn on the lights. Every room should be well lit.' }),
+        el('li', { text: 'Unlock every room, closet, garage and gate, and keep the doors unblocked.' }),
+        el('li', { text: 'Clear an easy path through each room and around the outside of the building.' }),
+        el('li', { text: 'Make sure we can get in: have someone there to let us in, or tell us how to get access.' }),
+        el('li', { text: 'If the building has tenants, please let them know about the visit ahead of time, so we can get into every unit.' }),
+        el('li', { text: 'The building should not be under construction on the day we measure. If work is going on, tell us and we will pick a better day.' }),
       ]),
       el('p', { class: 'sub', text: 'Quote total ' + P.money(s.totalCents) + '. If you already paid the deposit, thank you: there is nothing more to do until we contact you.' }),
     ]);
@@ -116,8 +148,9 @@
     box.appendChild(el('div', { class: 'free' }, [
       el('div', { class: 'freehead', text: 'Recommended: pay us directly, no fee' }),
       el('p', { text: 'Zelle, Venmo, PayPal, check or bank transfer (ACH) cost you nothing extra. Your files are released once we confirm your payment has arrived.' }),
+      qrBlock(d),
       d.payNote ? el('p', { class: 'paynote', text: d.payNote })
-        : el('p', { class: 'sub', text: 'Call or email us for the payment details.' }),
+        : (d.payQr || []).length ? null : el('p', { class: 'sub', text: 'Call or email us for the payment details.' }),
       el('p', { class: 'sub', text: 'After you pay, there is nothing else to do. We confirm the payment, unlock your files, and email you. If you do not hear from us within one business day, call or email us.' }),
     ]));
     if (j.pending) {
