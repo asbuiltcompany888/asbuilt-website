@@ -174,6 +174,21 @@
 .iq-line { border-top: 1px solid #0A1F3D; padding-top: 0.3rem; font-size: 0.75rem; color: #44546A; }
 .iq-sheet .iq-thanks { font-weight: 400; font-style: italic; text-align: center; margin-top: 0.75rem; }
 
+/* lot size lookup link beside the Lot sq. ft. box */
+.iq-lot-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.iq-form .iq-lot-row input { width: 7.5rem; }
+.iq-lot-hint { margin: 0.35rem 0 0; font-size: 0.8rem; color: var(--color-muted); }
+
+/* wide screens: the running total sits to the right of the drawing choices instead of over them */
+@media (min-width: 1100px) {
+  .iq:has(.iq-step[data-step="3"]:not([hidden])) { max-width: 1180px; }
+  .iq-step[data-step="3"]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 350px; column-gap: 1.75rem; align-items: start; }
+  .iq-step[data-step="3"] > * { grid-column: 1; }
+  .iq-step[data-step="3"] > .iq-q { grid-column: 1 / -1; }
+  .iq-step[data-step="3"] > .iq-running { grid-column: 2; grid-row: 2 / span 3; position: sticky; top: 96px; bottom: auto; margin-top: 0; }
+  .iq-step[data-step="3"] .iq-running-list { max-height: calc(100vh - 260px); }
+  .iq-step[data-step="3"] .iq-running-num { font-size: 1.6rem; }
+}
 @media (max-width: 640px) {
   .iq-row-3, .iq-scopes, .iq-parties, .iq-facts, .iq-bottom, .iq-types { grid-template-columns: 1fr; }
   .iq-type { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; text-align: left; padding: 1rem; gap: 0 1rem; }
