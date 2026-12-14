@@ -29,6 +29,26 @@
     if (ask) { box.insertBefore(ask, box.firstChild); showTab('jobs'); }
     renderLedger(d);
     renderQuotes(d);
+    renderTodo(d);
+  }
+
+  // Things that need the owner's attention, in plain words, above the tabs.
+  function renderTodo(d) {
+    var box = $('todo'), items = [];
+    var waiting = (d.signedQuotes || []).filter(function (s) { return !s.jobId; });
+    if (!d.payNote) items.push(el('p', { class: 'msg err' }, [
+      el('strong', { text: 'Your payment instructions are empty. ' }),
+      document.createTextNode('Clients are told "we will send you the payment details" instead of how to pay. '),
+      el('button', { class: 'btn ghost small', type: 'button', text: 'Fill them in', onclick: function () { showTab('jobs'); $('paynote').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('paynote').focus(); } })]));
+    if (waiting.length) items.push(el('p', { class: 'msg' }, [
+      el('strong', { text: waiting.length === 1 ? '1 signed quote is waiting. ' : waiting.length + ' signed quotes are waiting. ' }),
+      document.createTextNode('Add ' + (waiting.length === 1 ? 'it' : 'them') + ' as a job so you can upload files and track payment. '),
+      el('button', { class: 'btn ghost small', type: 'button', text: 'Open signed quotes', onclick: function () { showTab('quotes'); } })]));
+    var ready = d.jobs.filter(function (j) { return !j.paid && j.files.length && !j.notifiedAt; });
+    ready.forEach(function (j) { items.push(el('p', { class: 'msg' }, [
+      el('strong', { text: j.address + ': ' }), document.createTextNode('files are uploaded but the client has not been told. Tap "Email client" on the job. ')])); });
+    box.replaceChildren.apply(box, items);
+    if (!d.jobs.length && !(d.signedQuotes || []).length) $('howto').open = true;
   }
 
   // ---- signed quotes from the website quote page ----
@@ -120,7 +140,7 @@
 
     var rows = d.jobs.filter(function (j) { return filter === 'all' || (filter === 'paid') === j.paid; }).map(function (j) { return ledgerRow(j); });
     var list = $('l-list');
-    if (!rows.length) list.replaceChildren(el('p', { class: 'lead', style: 'margin-top:14px', text: d.jobs.length ? 'No jobs in this view.' : 'No jobs yet. Add one under "Jobs and files".' }));
+    if (!rows.length) list.replaceChildren(el('p', { class: 'lead', style: 'margin-top:14px', text: d.jobs.length ? 'No jobs in this view.' : 'No jobs yet. A job starts from a signed quote (Signed quotes tab, "Add as job") or from "Add a job" under "Jobs and files". Open "How this works" at the top for every step.' }));
     else list.replaceChildren.apply(list, rows);
   }
 
@@ -269,14 +289,14 @@
       el('div', { class: 'jobhead' }, [
         el('div', {}, [el('h2', { text: j.address }),
           el('div', { class: 'sub', text: j.clientName + ' · ' + j.clientEmail }),
-          el('div', { class: 'sub', text: 'Balance due: ' + P.money(j.amountCents) +
+          el('div', { class: 'sub', text: (j.paid ? 'Balance paid: ' : 'Balance due: ') + P.money(j.amountCents) +
             (j.notifiedAt ? ' · client emailed ' + new Date(j.notifiedAt).toLocaleDateString() : ' · client not emailed yet') })]),
         j.paid ? el('span', { class: 'badge paid', text: 'Paid' + (j.paidMethod ? ' (' + j.paidMethod + ')' : '') })
           : j.pending ? el('span', { class: 'badge wait', text: 'Bank payment processing' })
           : el('span', { class: 'badge due', text: 'Locked' }),
       ]),
       el('h3', { text: 'Files' }),
-      j.files.length ? list : el('p', { class: 'lead', text: 'No files yet.' }),
+      j.files.length ? list : el('p', { class: 'lead', text: 'No files yet. Upload the finished PDFs and DWGs. The client sees only watermarked previews of the PDFs until the balance is paid.' }),
       picker,
       el('div', { class: 'row', style: 'margin-top:12px' }, [
         el('button', { class: 'btn', type: 'button', text: 'Upload PDFs and DWGs', onclick: function () { if (!busy) picker.click(); } }),
@@ -403,7 +423,9 @@
           var ctx = canvas.getContext('2d');
           ctx.fillStyle = '#fff';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
-          return page.render({ canvasContext: ctx, viewport: vp }).promise.then(function () {
+          // intent 'print' makes pdf.js draw without waiting for screen frames, so previews still finish when this
+          // page is in the background (owner switched tab or app). With the default they would stall until they came back.
+          return page.render({ canvasContext: ctx, viewport: vp, intent: 'print' }).promise.then(function () {
             watermark(ctx, canvas.width, canvas.height);
             return new Promise(function (res) { canvas.toBlob(res, 'image/jpeg', PREVIEW_QUALITY); });
           }).then(function (blob) {

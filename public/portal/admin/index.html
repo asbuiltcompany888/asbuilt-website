@@ -37,6 +37,21 @@
   <p class="msg err hide" id="notowner">This email is not an owner account. Clients use the <a href="/portal/">client page</a>.</p>
 
   <div id="app" class="hide">
+    <details class="card" id="howto">
+      <summary><strong>How this works, step by step</strong> (tap to open)</summary>
+      <ol class="steps">
+        <li><strong>A client signs a quote on the website.</strong> You get an email "QUOTE ACCEPTED AND SIGNED". The client gets a signed copy, the deposit notice and a client account by themselves.</li>
+        <li><strong>Add the job.</strong> Open the <em>Signed quotes</em> tab and tap <em>Add as job</em>. It asks if the deposit was received and fills in the amounts. For a job that did not come from the website, use <em>Add a job</em> under <em>Jobs and files</em>.</li>
+        <li><strong>Collect the deposit.</strong> If it was not paid yet: when it arrives, open the job in the <em>Ledger</em> tab and use <em>Add part payment</em>.</li>
+        <li><strong>Do the site visit and the drawings</strong> as usual.</li>
+        <li><strong>Upload the finished files.</strong> In <em>Jobs and files</em>, tap <em>Upload PDFs and DWGs</em> on the job. Each PDF gets a watermarked preview by itself. Wait until the PDF line says "preview: 1 page" (or more).</li>
+        <li><strong>Tap <em>Email client</em>.</strong> The client is told the drawings are ready, how to sign in, and the balance. They can see the previews, not the real files.</li>
+        <li><strong>When the balance arrives</strong> (Zelle, Venmo, PayPal, check, bank transfer): open the job in the <em>Ledger</em> tab, pick how you were paid, and tap <em>Paid in full: release files</em>. The client is emailed that the files are unlocked. A card payment does this by itself.</li>
+        <li><strong>The client downloads.</strong> Each download is listed under <em>Download record</em> on the job (who, which file, when).</li>
+      </ol>
+      <p class="sub">Clients never need a password: they sign in with their email and a 6-digit code. A client can sign in as soon as they have a signed quote or a job under their email.</p>
+    </details>
+    <div id="todo"></div>
     <div class="tabs" role="tablist">
       <button type="button" class="tab" id="t-ledger" role="tab">Ledger</button>
       <button type="button" class="tab" id="t-jobs" role="tab">Jobs and files</button>
