@@ -24,7 +24,7 @@
       if (waiting && polls++ < 12) setTimeout(load, 4000);
     }
     if (!d.jobs.length) {
-      box.replaceChildren(el('div', { class: 'card' }, [el('p', { text: 'No drawings are posted for ' + d.email + ' yet.' }),
+      box.replaceChildren(el('div', { class: 'card' }, [el('p', { text: 'No drawings are posted for ' + d.email + ' yet. They will appear here as soon as your project is finished.' }),
         el('p', { class: 'lead', text: 'If you were expecting some, please check that this is the email address you gave us, or call us.' })]));
       return;
     }
