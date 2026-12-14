@@ -175,6 +175,14 @@
 .iq-line { border-top: 1px solid #0A1F3D; padding-top: 0.3rem; font-size: 0.75rem; color: #44546A; }
 .iq-sheet .iq-thanks { font-weight: 400; font-style: italic; text-align: center; margin-top: 0.75rem; }
 
+/* thank-you pop-up after a signed quote is sent */
+.iq-modal { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(6, 22, 41, 0.6); }
+.iq-modal-box { width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto; background: #fff; color: var(--color-text); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: 0 20px 60px rgba(6, 22, 41, 0.4); }
+.iq-modal-title { margin: 0 0 0.6rem; font-size: 1.4rem; }
+.iq-modal-box p { margin: 0 0 0.75rem; }
+.iq-modal-due { padding: 0.7rem 0.9rem; border-left: 4px solid #D92D20; background: #FDECEC; border-radius: var(--radius-sm); }
+.iq-modal-box .iq-actions { margin: 1rem 0 0; }
+
 /* lot size lookup link beside the Lot sq. ft. box */
 .iq-lot-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .iq-form .iq-lot-row input { width: 7.5rem; }
