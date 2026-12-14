@@ -1,9 +1,21 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "asbuilt-website",
+  "main": "worker/index.js",
   "compatibility_date": "2025-01-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "404-page"
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "asbuilt-portal-files" }
+  ],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "asbuilt-portal", "database_id": "30b6cbc5-c037-4ca6-a1e0-ddb0d72bdb26" }
+  ],
+  "vars": {
+    "MAIL_FROM": "As-Built Company <hello@asbuiltcompany.com>"
   }
 }
