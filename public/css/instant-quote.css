@@ -175,6 +175,12 @@
 .iq-line { border-top: 1px solid #0A1F3D; padding-top: 0.3rem; font-size: 0.75rem; color: #44546A; }
 .iq-sheet .iq-thanks { font-weight: 400; font-style: italic; text-align: center; margin-top: 0.75rem; }
 
+/* "What happens after you sign" steps in the accept panel */
+.iq-next { margin: 0.9rem 0; padding: 0.8rem 1rem; background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-md); text-align: left; }
+.iq-next-title { font-weight: 700; margin-bottom: 0.4rem; }
+.iq-next ol { margin: 0; padding-left: 1.2rem; }
+.iq-next li { margin: 0.25rem 0; font-size: 0.95rem; }
+
 /* thank-you pop-up after a signed quote is sent */
 .iq-modal { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(6, 22, 41, 0.6); }
 .iq-modal-box { width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto; background: #fff; color: var(--color-text); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: 0 20px 60px rgba(6, 22, 41, 0.4); }
