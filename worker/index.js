@@ -40,7 +40,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS otp (
      email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
      sent INTEGER NOT NULL DEFAULT 0, window_start INTEGER NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+  // Named portal_sessions because the shared database already has another system's "sessions" table.
+  `CREATE TABLE IF NOT EXISTS portal_sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
   // Download record: who asked for which file (link_*) and when the file was actually sent (at, ip).
   // Kept even if the job is deleted later, as evidence for a card dispute.
   `CREATE TABLE IF NOT EXISTS downloads (
@@ -266,8 +267,8 @@ async function authVerify(request, env) {
   const token = randomId(32);
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM otp WHERE email = ?`).bind(email),
-    env.DB.prepare(`DELETE FROM sessions WHERE expires_at < ?`).bind(now),
-    env.DB.prepare(`INSERT INTO sessions (token_hash, email, expires_at) VALUES (?, ?, ?)`)
+    env.DB.prepare(`DELETE FROM portal_sessions WHERE expires_at < ?`).bind(now),
+    env.DB.prepare(`INSERT INTO portal_sessions (token_hash, email, expires_at) VALUES (?, ?, ?)`)
       .bind(await sha256(token), email, now + SESSION_DAYS * 86400e3),
   ]);
   return json({ ok: true, email, owner: owners(env).includes(email) }, 200, {
@@ -282,14 +283,14 @@ function cookieToken(request) {
 
 async function authLogout(request, env) {
   const token = cookieToken(request);
-  if (token) await env.DB.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(await sha256(token)).run();
+  if (token) await env.DB.prepare(`DELETE FROM portal_sessions WHERE token_hash = ?`).bind(await sha256(token)).run();
   return json({ ok: true }, 200, { 'Set-Cookie': `${COOKIE}=; Path=/api; HttpOnly; Secure; SameSite=Lax; Max-Age=0` });
 }
 
 async function getSession(request, env) {
   const token = cookieToken(request);
   if (!token) return null;
-  const row = await env.DB.prepare(`SELECT email, expires_at FROM sessions WHERE token_hash = ?`).bind(await sha256(token)).first();
+  const row = await env.DB.prepare(`SELECT email, expires_at FROM portal_sessions WHERE token_hash = ?`).bind(await sha256(token)).first();
   if (!row || row.expires_at < Date.now()) return null;
   return { email: row.email, owner: owners(env).includes(row.email) };
 }
