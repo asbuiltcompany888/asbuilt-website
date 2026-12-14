@@ -23,12 +23,34 @@
         : 'Thank you! Payment received. Your files are ready to download.' }));
       if (waiting && polls++ < 12) setTimeout(load, 4000);
     }
-    if (!d.jobs.length) {
+    var quotes = (d.myQuotes || []).map(function (s) { return quoteCard(s, d); });
+    if (!d.jobs.length && !quotes.length) {
       box.replaceChildren(el('div', { class: 'card' }, [el('p', { text: 'No drawings are posted for ' + d.email + ' yet. They will appear here as soon as your project is finished.' }),
         el('p', { class: 'lead', text: 'If you were expecting some, please check that this is the email address you gave us, or call us.' })]));
       return;
     }
-    box.replaceChildren.apply(box, d.jobs.map(function (j) { return jobCard(j, d); }));
+    box.replaceChildren.apply(box, d.jobs.map(function (j) { return jobCard(j, d); }).concat(quotes));
+  }
+
+  // A quote the client signed, before any drawings exist: where the project stands and what to do next.
+  function quoteCard(s, d) {
+    function step(text, sub) { return el('li', {}, [el('div', { text: text })].concat(sub ? [sub] : [])); }
+    return el('section', { class: 'card' }, [
+      el('div', { class: 'jobhead' }, [
+        el('div', {}, [el('h2', { text: s.address }), el('div', { class: 'sub', text: 'Quote signed ' + new Date(s.signedAt).toLocaleDateString() + (s.number ? ' · #' + s.number : '') })]),
+        el('span', { class: 'badge wait', text: 'In progress' }),
+      ]),
+      el('p', {}, [el('a', { class: 'btn ghost small', href: s.sheet, target: '_blank', rel: 'noopener', text: 'View your signed quote' })]),
+      el('h3', { text: 'What happens next' }),
+      el('ol', { class: 'steps' }, [
+        step('Pay the 20% deposit of ' + P.money(s.depositCents) + '. It is due before the project starts.',
+          d.payNote ? el('p', { class: 'paynote', text: d.payNote }) : el('p', { class: 'sub', text: 'We will send you the payment details. You can also call or email us for them.' })),
+        step('We contact you to schedule the site visit, then measure the building.'),
+        step('Your drawings are posted on this page and we email you.'),
+        step('You preview them, pay the balance, and download the PDF and DWG files here.'),
+      ]),
+      el('p', { class: 'sub', text: 'Quote total ' + P.money(s.totalCents) + '. If you already paid the deposit, thank you: there is nothing more to do until we contact you.' }),
+    ]);
   }
 
   function jobCard(j, d) {
@@ -44,6 +66,7 @@
 
     if (pdfs.length) {
       card.appendChild(el('h3', { text: 'Preview drawings' }));
+      if (!j.paid) card.appendChild(el('p', { class: 'sub', text: 'Tap a drawing to look through it. Previews are watermarked pictures of the finished sheets. The clean PDF and the DWG (CAD) files unlock after payment.' }));
       pdfs.forEach(function (f) { card.appendChild(previewBlock(f)); });
     }
 
@@ -95,6 +118,7 @@
       el('p', { text: 'Zelle, Venmo, PayPal, check or bank transfer (ACH) cost you nothing extra. Your files are released once we confirm your payment has arrived.' }),
       d.payNote ? el('p', { class: 'paynote', text: d.payNote })
         : el('p', { class: 'sub', text: 'Call or email us for the payment details.' }),
+      el('p', { class: 'sub', text: 'After you pay, there is nothing else to do. We confirm the payment, unlock your files, and email you. If you do not hear from us within one business day, call or email us.' }),
     ]));
     if (j.pending) {
       box.appendChild(el('p', { text: 'Your payment is being processed. The files unlock here by themselves when it arrives.' }));
