@@ -76,14 +76,15 @@
 .iq-form .iq-scope:has(input:checked) { border-color: var(--color-accent); background: var(--color-accent-soft); }
 .iq-scopes { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; }
 .iq-running-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-.iq-running-list { list-style: none; margin: 0 0 0.75rem; padding: 0 0 0.6rem; border-bottom: 1px solid rgba(255, 255, 255, 0.18); max-height: 38vh; overflow-y: auto; }
+/* The item list is a plain block under the choices; it does not follow the window. Only the total bar does. */
+.iq-running-list { list-style: none; margin: 1rem 0 0; padding: 0.6rem 1.25rem; border-radius: var(--radius-lg); background: var(--color-bg-dark); color: #fff; }
 .iq-running-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.3rem 0; font-size: 0.9rem; }
 .iq-running-list li + li { border-top: 1px dashed rgba(255, 255, 255, 0.12); }
 .iq-rl-desc { font-weight: 600; }
 .iq-rl-desc small { display: block; font-weight: 400; font-size: 0.78rem; color: var(--color-muted-on-dark); margin-top: 0.1rem; }
 .iq-rl-amt { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .iq-running-list li.is-discount .iq-rl-amt { color: #7FD99A; }
-.iq-running { display: block; margin-top: 1rem; padding: 1rem 1.25rem; border-radius: var(--radius-lg); background: var(--color-bg-dark); color: #fff; position: sticky; bottom: 0.75rem; box-shadow: 0 10px 30px rgba(10, 31, 61, 0.3); }
+.iq-running { display: block; margin-top: 0.75rem; padding: 0.7rem 1.25rem; border-radius: var(--radius-lg); background: var(--color-bg-dark); color: #fff; position: sticky; bottom: 0.75rem; box-shadow: 0 10px 30px rgba(10, 31, 61, 0.3); }
 .iq-running-label { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-muted-on-dark); font-weight: 700; }
 .iq-running-note { font-size: 0.85rem; color: var(--color-muted-on-dark); }
 .iq-running-num { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; color: #fff; white-space: nowrap; }
@@ -179,16 +180,6 @@
 .iq-form .iq-lot-row input { width: 7.5rem; }
 .iq-lot-hint { margin: 0.35rem 0 0; font-size: 0.8rem; color: var(--color-muted); }
 
-/* wide screens: the running total sits to the right of the drawing choices instead of over them */
-@media (min-width: 1100px) {
-  .iq:has(.iq-step[data-step="3"]:not([hidden])) { max-width: 1180px; }
-  .iq-step[data-step="3"]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 350px; column-gap: 1.75rem; align-items: start; }
-  .iq-step[data-step="3"] > * { grid-column: 1; }
-  .iq-step[data-step="3"] > .iq-q { grid-column: 1 / -1; }
-  .iq-step[data-step="3"] > .iq-running { grid-column: 2; grid-row: 2 / span 3; position: sticky; top: 96px; bottom: auto; margin-top: 0; }
-  .iq-step[data-step="3"] .iq-running-list { max-height: calc(100vh - 260px); }
-  .iq-step[data-step="3"] .iq-running-num { font-size: 1.6rem; }
-}
 @media (max-width: 640px) {
   .iq-row-3, .iq-scopes, .iq-parties, .iq-facts, .iq-bottom, .iq-types { grid-template-columns: 1fr; }
   .iq-type { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; text-align: left; padding: 1rem; gap: 0 1rem; }
