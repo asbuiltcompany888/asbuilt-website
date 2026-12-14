@@ -938,7 +938,7 @@
     if (saved && saved.emailed) box.appendChild(el('p', null, 'Please check your email (' + d.email + ') for a copy of your signed quote.'));
     var dep = el('p', 'iq-modal-due');
     dep.appendChild(el('strong', null, 'Next step: your 20% deposit of ' + money(q.deposit) + ' is due now, before the project starts.'));
-    dep.appendChild(document.createTextNode(saved && saved.emailed ? ' See your email for how to pay.' : ' We will send you the payment details.'));
+    dep.appendChild(document.createTextNode(saved && saved.payInfo ? ' See your email for how to pay.' : ' We will send you the payment details.'));
     box.appendChild(dep);
     var bar = el('div', 'iq-actions');
     if (saved) {
@@ -1000,6 +1000,17 @@
       var accept = el('div', 'iq-accept iq-no-print');
       accept.appendChild(el('div', 'iq-accept-title', 'Ready to go ahead?'));
       accept.appendChild(el('p', null, 'Sign in the box on the quote with your finger or mouse, then send it to us. You can still print or save a signed copy for yourself.'));
+      var nextBox = el('div', 'iq-next');
+      nextBox.appendChild(el('div', 'iq-next-title', 'What happens after you sign'));
+      var nextList = el('ol', null);
+      ['We email you a signed copy and set up your client account (no password needed).',
+       'You pay the 20% deposit of ' + money(q.deposit) + '. It is due before the project starts.',
+       'We contact you to schedule the site visit, then measure the building (estimated ' + q.measure + ' on site).',
+       'We post your drawings in your client account (estimated ' + q.delivery + ' after the visit) and email you.',
+       'You preview the drawings, pay the balance, and download the PDF and DWG files.'
+      ].forEach(function (s) { nextList.appendChild(el('li', null, s)); });
+      nextBox.appendChild(nextList);
+      accept.appendChild(nextBox);
       var abar = el('div', 'iq-actions');
       var sendBtn = el('button', 'btn', 'Send signed quote');
       sendBtn.type = 'button';
