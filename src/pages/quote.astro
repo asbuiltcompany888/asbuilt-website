@@ -175,7 +175,11 @@ const WEB3FORMS_ACCESS_KEY = 'fdb079ed-2f78-4cf2-992b-98848d3d8854';
                 <label class="iq-choice iq-scope"><input type="checkbox" name="scope_sitePlan" /> <span>Site plan <small>$100 off when ordered with a floor plan</small></span></label>
                 <div class="iq-count" id="iq-lot-wrap" hidden>
                   <label for="iq-lot">Lot sq. ft.</label>
-                  <input id="iq-lot" name="lot" type="number" min="1" step="1" inputmode="numeric" />
+                  <div class="iq-lot-row">
+                    <input id="iq-lot" name="lot" type="number" min="1" step="1" inputmode="numeric" />
+                    <ul class="iq-lookup"><li><a id="iq-lot-search" href="https://www.google.com/search?q=lot+size+sq.+ft." target="_blank" rel="noopener">Google search</a></li></ul>
+                  </div>
+                  <p class="iq-lot-hint">Don&rsquo;t know the lot size? Tap Google search to look it up.</p>
                 </div>
 
                 <label class="iq-choice iq-scope"><input type="checkbox" name="scope_roofPlan" /> <span>Roof plan <small>$150 per story</small></span></label>
