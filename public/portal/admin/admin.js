@@ -87,7 +87,14 @@
                 .catch(function (e) { P.say(msg, e.message, 'err'); b.disabled = false; });
             } }),
           el('button', { class: 'btn danger small', type: 'button', text: 'Delete', onclick: function (ev) {
-            if (!confirm('Delete the signed quote from ' + s.name + ' for ' + s.address + ', with its signature? This cannot be undone.')) return;
+            // The client's login comes from a job or a signed quote under their email: say so when this is the last one.
+            var mail = String(s.email || '').toLowerCase();
+            var keeps = d.jobs.some(function (j) { return String(j.clientEmail || '').toLowerCase() === mail; }) ||
+              quotes.some(function (o) { return o.id !== s.id && String(o.email || '').toLowerCase() === mail; });
+            if (!confirm('Delete the signed quote from ' + s.name + ' for ' + s.address + ', with its signature? This cannot be undone.\n\n' +
+              'The link in the signed-quote emails will stop working.\n\n' + (keeps
+                ? s.email + ' keeps their client login, because they have another job or signed quote.'
+                : 'WARNING: ' + s.email + ' will LOSE their client login. They will get no sign-in code until they sign a new quote or you add a job for them. To keep their login, tap Cancel and use "Add as job" first.'))) return;
             var b = ev.currentTarget;
             b.disabled = true;
             P.api('DELETE', 'quotes/signed/' + encodeURIComponent(s.id)).then(load).catch(function (e) { P.say(msg, e.message, 'err'); b.disabled = false; });
