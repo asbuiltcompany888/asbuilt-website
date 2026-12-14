@@ -1,0 +1,422 @@
+// Owner page: add jobs, upload files, make watermarked previews, mark paid.
+(function () {
+  var P = Portal, $ = P.$, el = P.el;
+  var PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  var PREVIEW_LONG_SIDE = 2200;   // pixels; enough to read, not enough to trace back into CAD
+  var PREVIEW_QUALITY = 0.6;
+  var MAX_FILE = 95 * 1024 * 1024;
+  var busy = false;
+
+  function load() {
+    return P.api('GET', 'jobs').then(render).catch(function (e) {
+      if (e.status === 401) P.signIn(load);
+      else alert(e.message);
+    });
+  }
+
+  function render(d) {
+    $('who').classList.remove('hide');
+    $('who-email').textContent = d.email;
+    if (!d.owner) { $('notowner').classList.remove('hide'); return; }
+    $('app').classList.remove('hide');
+    if (document.activeElement !== $('paynote')) $('paynote').value = d.payNote;
+    $('stripe-state').textContent = d.cardPayments
+      ? 'Card payments (Stripe, credit and debit cards only) are switched on. The client pays a ' + (d.cardFeePercent || 0) + '% card fee on top. They unlock the files automatically.'
+      : 'Card payments (Stripe) are not set up yet. Clients see only the other ways to pay, and you release files with Mark paid.';
+    var box = $('jobs');
+    box.replaceChildren.apply(box, d.jobs.map(jobCard));
+    var ask = releaseAsk(d.jobs);
+    if (ask) { box.insertBefore(ask, box.firstChild); showTab('jobs'); }
+    renderLedger(d);
+  }
+
+  // ---- ledger: every job with its total, what is paid and what is owed ----
+
+  var PAY_METHODS = ['Zelle', 'Venmo', 'PayPal', 'Bank transfer', 'Check', 'Cash', 'Other'];
+  var filter = 'all', openRows = {};
+  function methodSelect() {
+    return el('select', { 'aria-label': 'How they paid', style: 'width:auto' },
+      PAY_METHODS.map(function (m) { return el('option', { value: m.toLowerCase(), text: m }); }));
+  }
+  function showTab(name) {
+    try { sessionStorage.setItem('abpTab', name); } catch (e) {}
+    ['ledger', 'jobs'].forEach(function (n) {
+      $('tab-' + n).classList.toggle('hide', n !== name);
+      $('t-' + n).classList.toggle('on', n === name);
+      $('t-' + n).setAttribute('aria-selected', n === name ? 'true' : 'false');
+    });
+  }
+  function day(ms) { return new Date(ms).toLocaleDateString(); }
+
+  function renderLedger(d) {
+    var now = new Date(), owed = 0, month = 0, year = 0;
+    d.jobs.forEach(function (j) {
+      owed += j.owedCents;
+      j.payments.forEach(function (p) {
+        var t = new Date(p.at);
+        if (t.getFullYear() === now.getFullYear()) { year += p.cents; if (t.getMonth() === now.getMonth()) month += p.cents; }
+      });
+    });
+    function stat(label, cents, cls) { return el('div', { class: 'stat' + (cls ? ' ' + cls : '') }, [el('b', { text: P.money(cents) }), el('span', { text: label })]); }
+    $('l-stats').replaceChildren(stat('Owed to you', owed, 'owed'), stat('Paid this month', month), stat('Paid this year', year));
+
+    var counts = { all: d.jobs.length, unpaid: d.jobs.filter(function (j) { return !j.paid; }).length };
+    counts.paid = counts.all - counts.unpaid;
+    $('l-filters').replaceChildren.apply($('l-filters'), [['all', 'All'], ['unpaid', 'Unpaid'], ['paid', 'Paid']].map(function (f) {
+      return el('button', { type: 'button', class: 'chip' + (filter === f[0] ? ' on' : ''), text: f[1] + ' (' + counts[f[0]] + ')',
+        onclick: function () { filter = f[0]; renderLedger(d); } });
+    }));
+
+    var rows = d.jobs.filter(function (j) { return filter === 'all' || (filter === 'paid') === j.paid; }).map(function (j) { return ledgerRow(j); });
+    var list = $('l-list');
+    if (!rows.length) list.replaceChildren(el('p', { class: 'lead', style: 'margin-top:14px', text: d.jobs.length ? 'No jobs in this view.' : 'No jobs yet. Add one under "Jobs and files".' }));
+    else list.replaceChildren.apply(list, rows);
+  }
+
+  function ledgerRow(j) {
+    var id = encodeURIComponent(j.id);
+    var msg = el('p', { class: 'msg', role: 'status' });
+    function run(label, fn, btn) {
+      btn.disabled = true;
+      P.say(msg, label);
+      fn().then(load).catch(function (e) { P.say(msg, e.message, 'err'); btn.disabled = false; });
+    }
+    var status = j.paid ? el('span', { class: 'badge paid', text: 'Paid, released' })
+      : j.files.length ? el('span', { class: 'badge due', text: 'Files locked' })
+      : el('span', { class: 'badge wait', text: 'No files yet' });
+
+    var pays = el('ul', { class: 'pays' });
+    j.payments.forEach(function (p) {
+      pays.appendChild(el('li', {}, [
+        el('div', {}, [el('div', { text: P.money(p.cents) + ' · ' + p.method }),
+          el('div', { class: 'sub', text: day(p.at) + (p.note ? ' · ' + p.note : '') + (p.final ? ' · released the files' : '') })]),
+        p.final ? el('span', {}) : el('button', { class: 'btn danger small', type: 'button', text: 'Remove', onclick: function (ev) {
+          if (!confirm('Remove this ' + P.money(p.cents) + ' payment? The balance goes back up.')) return;
+          run('Removing…', function () { return P.api('DELETE', 'payments/' + encodeURIComponent(p.id)); }, ev.currentTarget);
+        } }),
+      ]));
+    });
+
+    var body = [el('div', { class: 'sub', text: j.clientName + ' · ' + j.clientEmail + ' · added ' + day(j.createdAt) }),
+      el('h3', { text: 'Payments' }),
+      j.payments.length ? pays : el('p', { class: 'lead', text: 'No payments recorded yet.' })];
+    if (!j.paid) {
+      var how = methodSelect();
+      var part = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'Amount', 'aria-label': 'Payment amount', style: 'width:120px' });
+      body.push(el('div', { class: 'row' }, [how,
+        el('button', { class: 'btn', type: 'button', text: 'Paid in full: release files', onclick: function (ev) {
+          if (!confirm('Record ' + P.money(j.owedCents) + ' paid by ' + how.value + ' for ' + j.address + ' and release the files?')) return;
+          run('Releasing…', function () { return P.api('POST', 'jobs/' + id + '/paid', { paid: true, method: how.value }); }, ev.currentTarget);
+        } })]));
+      body.push(el('div', { class: 'row', style: 'margin-top:10px' }, [part,
+        el('button', { class: 'btn ghost', type: 'button', text: 'Add part payment', onclick: function (ev) {
+          var amt = dollars(part.value);
+          if (!amt) { P.say(msg, 'Type the amount first.', 'err'); return; }
+          run('Saving…', function () { return P.api('POST', 'jobs/' + id + '/payments', { amount: amt, method: how.value }); }, ev.currentTarget);
+        } })]));
+      body.push(el('p', { class: 'sub', style: 'margin-top:8px', text: 'A part payment lowers the balance. The files stay locked until the whole balance is paid.' }));
+    } else {
+      body.push(el('p', { class: 'sub', text: 'Paid in full' + (j.paidAt ? ' on ' + day(j.paidAt) : '') + (j.paidMethod ? ' by ' + j.paidMethod : '') + '. Files are released.' }));
+    }
+    body.push(el('p', { style: 'margin:10px 0 0' }, [el('button', { class: 'btn ghost small', type: 'button', text: 'Open files for this job', onclick: function () {
+      showTab('jobs');
+      var c = document.getElementById('job-' + j.id);
+      if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } })]));
+    body.push(msg);
+
+    var row = el('details', { class: 'lrow' }, [
+      el('summary', {}, [
+        el('div', { class: 'lhead' }, [el('div', { class: 'laddr', text: j.address }), status]),
+        el('div', { class: 'sub', text: j.clientName }),
+        el('div', { class: 'lnums' }, [
+          el('div', {}, [el('span', { text: 'Total' }), el('b', { text: P.money(j.totalCents) })]),
+          el('div', {}, [el('span', { text: 'Paid' }), el('b', { text: P.money(j.paidCents) })]),
+          el('div', {}, [el('span', { text: 'Owed' }), el('b', { class: j.owedCents ? 'owe' : '', text: P.money(j.owedCents) })]),
+        ]),
+      ]),
+      el('div', { class: 'lbody' }, body),
+    ]);
+    if (openRows[j.id]) row.open = true;
+    row.addEventListener('toggle', function () { openRows[j.id] = row.open; });
+    return row;
+  }
+
+  // A link such as /portal/admin/#release=123+Main+St&method=check (from the job ledger's Paid button)
+  // opens this page with one question: release the files for that job? Nothing unlocks without the tap,
+  // and the tap only works for a signed-in owner.
+  var METHODS = ['zelle', 'venmo', 'paypal', 'bank transfer', 'check', 'cash', 'other'];
+  function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function releaseAsk(jobs) {
+    var q = new URLSearchParams(location.hash.replace(/^#/, ''));
+    var want = norm(q.get('release'));
+    if (want.length < 4) return null;
+    var how = METHODS.indexOf(norm(q.get('method'))) >= 0 ? norm(q.get('method')) : 'other';
+    function done() { history.replaceState(null, '', location.pathname); }
+    var hits = jobs.filter(function (j) { var a = norm(j.address); return a === want || a.indexOf(want + ' ') === 0 || want.indexOf(a + ' ') === 0; });
+    var open = hits.filter(function (j) { return !j.paid; });
+    var msg = el('p', { class: 'msg', role: 'status' });
+    var kids = [el('h2', { text: 'Release files' })];
+    if (!hits.length) kids.push(el('p', { text: 'No job here matches "' + q.get('release') + '". Use Mark paid on the job below.' }));
+    else if (!open.length) kids.push(el('p', { text: hits[0].address + ' is already paid and unlocked.' }));
+    else if (open.length > 1) kids.push(el('p', { text: 'More than one locked job matches "' + q.get('release') + '". Use Mark paid on the right job below.' }));
+    else {
+      var j = open[0];
+      kids.push(el('p', { text: j.address + ' · ' + j.clientName + ' · balance ' + P.money(j.amountCents) + ' · paid by ' + how }));
+      kids.push(el('div', { class: 'row' }, [
+        el('button', { class: 'btn', type: 'button', text: 'Release files', onclick: function (ev) {
+          ev.currentTarget.disabled = true;
+          P.say(msg, 'Unlocking…');
+          P.api('POST', 'jobs/' + encodeURIComponent(j.id) + '/paid', { paid: true, method: how })
+            .then(function () { done(); return load(); })
+            .catch(function (e) { P.say(msg, e.message, 'err'); });
+        } }),
+        el('button', { class: 'btn ghost', type: 'button', text: 'Not now', onclick: function () { done(); load(); } }),
+      ]));
+    }
+    if (!open.length || open.length > 1) done();
+    kids.push(msg);
+    return el('section', { class: 'card', id: 'release-ask', style: 'border:2px solid var(--blue)' }, kids);
+  }
+
+  function jobCard(j) {
+    var msg = el('p', { class: 'msg', role: 'status' });
+    var id = encodeURIComponent(j.id);
+    function act(label, fn) {
+      return function (ev) {
+        var b = ev.currentTarget;
+        b.disabled = true;
+        P.say(msg, label);
+        fn().then(function (text) { return load().then(function () { if (text) alert(text); }); })
+          .catch(function (e) { P.say(msg, e.message, 'err'); b.disabled = false; });
+      };
+    }
+
+    var method = el('select', { 'aria-label': 'How they paid', style: 'width:auto' },
+      ['Zelle', 'Venmo', 'PayPal', 'Bank transfer', 'Check', 'Cash', 'Other'].map(function (m) { return el('option', { value: m.toLowerCase(), text: m }); }));
+    var picker = el('input', { type: 'file', multiple: true, class: 'hide', accept: '.pdf,.dwg,.dxf,.zip,.rvt,.skp,.e57,.rcp,.rcs,.3dm,.obj,.jpg,.png' });
+    picker.addEventListener('change', function () { upload(j, [].slice.call(picker.files), msg); picker.value = ''; });
+
+    var list = el('ul', { class: 'files' });
+    j.files.forEach(function (f) {
+      list.appendChild(el('li', {}, [
+        el('div', {}, [el('div', { class: 'fname', text: f.name }),
+          el('div', { class: 'sub', text: P.size(f.size) + (f.kind === 'pdf' ? (f.pages ? ' · preview: ' + f.pages + ' page' + (f.pages === 1 ? '' : 's') : ' · NO PREVIEW YET') : '') })]),
+        el('div', { class: 'row' }, [
+          el('button', { class: 'btn ghost small', type: 'button', text: 'Download', onclick: function () {
+            P.api('POST', 'files/' + encodeURIComponent(f.id) + '/link', {}).then(function (r) { location.href = r.url; }).catch(function (e) { alert(e.message); });
+          } }),
+          el('button', { class: 'btn danger small', type: 'button', text: 'Remove', onclick: function (ev) {
+            if (!confirm('Remove ' + f.name + ' from this job?')) return;
+            act('Removing…', function () { return P.api('DELETE', 'files/' + encodeURIComponent(f.id)); })(ev);
+          } }),
+        ]),
+      ]));
+    });
+
+    return el('section', { class: 'card', id: 'job-' + j.id }, [
+      el('div', { class: 'jobhead' }, [
+        el('div', {}, [el('h2', { text: j.address }),
+          el('div', { class: 'sub', text: j.clientName + ' · ' + j.clientEmail }),
+          el('div', { class: 'sub', text: 'Balance due: ' + P.money(j.amountCents) +
+            (j.notifiedAt ? ' · client emailed ' + new Date(j.notifiedAt).toLocaleDateString() : ' · client not emailed yet') })]),
+        j.paid ? el('span', { class: 'badge paid', text: 'Paid' + (j.paidMethod ? ' (' + j.paidMethod + ')' : '') })
+          : j.pending ? el('span', { class: 'badge wait', text: 'Bank payment processing' })
+          : el('span', { class: 'badge due', text: 'Locked' }),
+      ]),
+      el('h3', { text: 'Files' }),
+      j.files.length ? list : el('p', { class: 'lead', text: 'No files yet.' }),
+      picker,
+      el('div', { class: 'row', style: 'margin-top:12px' }, [
+        el('button', { class: 'btn', type: 'button', text: 'Upload PDFs and DWGs', onclick: function () { if (!busy) picker.click(); } }),
+        el('button', { class: 'btn ghost', type: 'button', text: j.notifiedAt ? 'Email client again' : 'Email client', onclick: function (ev) {
+          if (!confirm('Email ' + j.clientEmail + ' that the drawings for ' + j.address + ' are ready?')) return;
+          act('Sending…', function () { return P.api('POST', 'jobs/' + id + '/notify', {}).then(function () { return 'Email sent to ' + j.clientEmail + '.'; }); })(ev);
+        } }),
+      ]),
+      el('h3', { text: 'Payment' }),
+      j.paid
+        ? el('div', { class: 'row' }, [
+            el('span', { class: 'sub', text: 'Unlocked' + (j.paidAt ? ' on ' + new Date(j.paidAt).toLocaleDateString() : '') + '.' }),
+            el('button', { class: 'btn ghost small', type: 'button', text: 'Lock again', onclick: function (ev) {
+              if (!confirm('Lock the files for ' + j.address + ' again?')) return;
+              act('Locking…', function () { return P.api('POST', 'jobs/' + id + '/paid', { paid: false }); })(ev);
+            } }),
+          ])
+        : el('div', { class: 'row' }, [
+            method,
+            el('button', { class: 'btn', type: 'button', text: 'Mark paid', onclick: function (ev) {
+              if (!confirm('Mark ' + j.address + ' as paid (' + P.money(j.amountCents) + ') and unlock the files?')) return;
+              act('Unlocking…', function () { return P.api('POST', 'jobs/' + id + '/paid', { paid: true, method: method.value }); })(ev);
+            } }),
+          ]),
+      el('h3', { text: 'Download record' }),
+      downloadRecord(j),
+      el('div', { class: 'row', style: 'margin-top:14px' }, [
+        el('button', { class: 'btn ghost small', type: 'button', text: 'Edit details', onclick: function (ev) {
+          var name = prompt('Client name', j.clientName); if (name === null) return;
+          var email = prompt('Client email', j.clientEmail); if (email === null) return;
+          var address = prompt('Job address', j.address); if (address === null) return;
+          var amount = prompt('Balance due to unlock ($)', (j.amountCents / 100).toFixed(2)); if (amount === null) return;
+          act('Saving…', function () {
+            return P.api('PATCH', 'jobs/' + id, { clientName: name, clientEmail: email, address: address, amount: dollars(amount) });
+          })(ev);
+        } }),
+        el('button', { class: 'btn danger small', type: 'button', text: 'Delete job', onclick: function (ev) {
+          if (!confirm('Delete the job for ' + j.address + ' and ALL its files? This cannot be undone.')) return;
+          act('Deleting…', function () { return P.api('DELETE', 'jobs/' + id); })(ev);
+        } }),
+      ]),
+      msg,
+    ]);
+  }
+
+  function dollars(v) { return String(v).replace(/[$,\s]/g, ''); }
+
+  // Proof that the client received the files: who, which file, when, from which internet address.
+  function recordLines(j) {
+    return (j.downloads || []).map(function (d) {
+      return new Date(d.at).toLocaleString() + ' | ' + d.email + ' | ' + d.fileName + ' (' + P.size(d.fileSize || 0) + ')' +
+        ' | IP ' + (d.ip || 'not recorded') + (d.times > 1 ? ' | downloaded ' + d.times + ' times' : '') + (d.device ? ' | ' + d.device : '');
+    });
+  }
+
+  function downloadRecord(j) {
+    var rows = j.downloads || [];
+    if (!rows.length) return el('p', { class: 'sub', text: 'The client has not downloaded any files yet.' });
+    var list = el('ul', { class: 'files' });
+    rows.forEach(function (d) {
+      list.appendChild(el('li', {}, [el('div', {}, [
+        el('div', { class: 'fname', text: d.fileName }),
+        el('div', { class: 'sub', text: new Date(d.at).toLocaleString() + ' · ' + d.email + ' · IP ' + (d.ip || 'not recorded') + (d.times > 1 ? ' · ' + d.times + ' times' : '') }),
+      ])]));
+    });
+    return el('div', {}, [list, el('p', { style: 'margin-top:8px' }, [
+      el('button', { class: 'btn ghost small', type: 'button', text: 'Copy record', onclick: function (ev) {
+        var b = ev.currentTarget;
+        var text = 'Download record: ' + j.address + '\nClient: ' + j.clientName + ' <' + j.clientEmail + '>\n' +
+          (j.paidAt ? 'Paid: ' + new Date(j.paidAt).toLocaleString() + ' (' + (j.paidMethod || '') + (j.stripeRef ? ', Stripe ' + j.stripeRef : '') + ')\n' : '') +
+          '\n' + recordLines(j).join('\n');
+        (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { b.textContent = 'Copied'; })
+          .catch(function () { prompt('Copy this record:', text); });
+      } }),
+    ])]);
+  }
+
+  // ---- uploads ----
+
+  function upload(j, files, msg) {
+    if (!files.length || busy) return;
+    var tooBig = files.filter(function (f) { return f.size > MAX_FILE; });
+    if (tooBig.length) { P.say(msg, tooBig[0].name + ' is over 95 MB. Zip or split it and try again.', 'err'); return; }
+    busy = true;
+    window.onbeforeunload = function () { return 'Uploads are still running.'; };
+    var i = 0, failed = [];
+    function next() {
+      if (i >= files.length) return Promise.resolve();
+      var file = files[i++];
+      var tag = '(' + i + ' of ' + files.length + ') ' + file.name;
+      P.say(msg, 'Uploading ' + tag + '…');
+      return P.api('POST', 'jobs/' + encodeURIComponent(j.id) + '/files?name=' + encodeURIComponent(file.name), file).then(function (r) {
+        if (r.kind !== 'pdf') return;
+        return makePreview(file, r.id, function (n, total) { P.say(msg, 'Making preview ' + tag + ': page ' + n + ' of ' + total + '…'); });
+      }).catch(function (e) { failed.push(file.name + ': ' + e.message); }).then(next);
+    }
+    next().then(function () {
+      busy = false;
+      window.onbeforeunload = null;
+      return load();
+    }).then(function () {
+      if (failed.length) alert('Some files had a problem:\n\n' + failed.join('\n'));
+    });
+  }
+
+  // Turns each PDF page into a watermarked picture. The client sees only these pictures until the job is paid,
+  // so the line work in the real PDF cannot be pulled back into CAD.
+  function makePreview(file, fileId, progress) {
+    if (!window.pdfjsLib) return Promise.reject(new Error('uploaded, but the preview tool did not load. Remove the file and upload it again.'));
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js';
+    return file.arrayBuffer().then(function (buf) { return pdfjsLib.getDocument({ data: buf }).promise; }).then(function (pdf) {
+      var n = 0, total = Math.min(pdf.numPages, 300);
+      function step() {
+        if (n >= total) return;
+        n++;
+        progress(n, total);
+        return pdf.getPage(n).then(function (page) {
+          var base = page.getViewport({ scale: 1 });
+          var vp = page.getViewport({ scale: PREVIEW_LONG_SIDE / Math.max(base.width, base.height) });
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.round(vp.width);
+          canvas.height = Math.round(vp.height);
+          var ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          return page.render({ canvasContext: ctx, viewport: vp }).promise.then(function () {
+            watermark(ctx, canvas.width, canvas.height);
+            return new Promise(function (res) { canvas.toBlob(res, 'image/jpeg', PREVIEW_QUALITY); });
+          }).then(function (blob) {
+            canvas.width = canvas.height = 0;
+            if (!blob) throw new Error('uploaded, but the preview of page ' + n + ' could not be made.');
+            return P.api('PUT', 'files/' + encodeURIComponent(fileId) + '/preview/' + n, blob);
+          });
+        }).then(step);
+      }
+      return Promise.resolve(step()).then(function () { return pdf.destroy(); });
+    }, function () { throw new Error('uploaded, but no preview could be made (the PDF could not be read).'); });
+  }
+
+  function watermark(ctx, w, h) {
+    var text = 'PREVIEW - NOT FOR CONSTRUCTION';
+    var size = Math.round(Math.max(w, h) / 34);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(-Math.PI / 7);
+    ctx.font = '800 ' + size + 'px Arial, Helvetica, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(208, 38, 43, 0.20)';
+    var reach = Math.sqrt(w * w + h * h) / 2;
+    var stepX = ctx.measureText(text).width + size * 3, stepY = size * 6, row = 0;
+    for (var y = -reach; y <= reach; y += stepY, row++) {
+      for (var x = -reach - (row % 2 ? stepX / 2 : 0); x <= reach + stepX; x += stepX) ctx.fillText(text, x, y);
+    }
+    ctx.restore();
+    var band = Math.round(size * 1.5);
+    ctx.fillStyle = 'rgba(10, 31, 61, 0.88)';
+    ctx.fillRect(0, h - band, w, band);
+    ctx.fillStyle = '#fff';
+    ctx.font = '700 ' + Math.round(size * 0.62) + 'px Arial, Helvetica, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text + '  |  AS-BUILT COMPANY  |  asbuiltcompany.com', w / 2, h - band / 2);
+  }
+
+  // ---- forms ----
+
+  $('f-job').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var b = $('b-job');
+    b.disabled = true;
+    P.say($('m-job'), 'Adding…');
+    P.api('POST', 'jobs', { clientName: $('j-name').value, clientEmail: $('j-email').value, address: $('j-address').value, amount: dollars($('j-amount').value),
+      deposit: dollars($('j-deposit').value) || undefined })
+      .then(function () { $('f-job').reset(); P.say($('m-job'), 'Job added. Upload its files below.', 'ok'); return load(); })
+      .catch(function (e) { P.say($('m-job'), e.message, 'err'); })
+      .then(function () { b.disabled = false; });
+  });
+
+  $('b-note').addEventListener('click', function () {
+    P.say($('m-note'), 'Saving…');
+    P.api('PUT', 'settings', { payNote: $('paynote').value })
+      .then(function () { P.say($('m-note'), 'Saved.', 'ok'); })
+      .catch(function (e) { P.say($('m-note'), e.message, 'err'); });
+  });
+
+  $('t-ledger').addEventListener('click', function () { showTab('ledger'); });
+  $('t-jobs').addEventListener('click', function () { showTab('jobs'); });
+  var startTab = 'ledger';
+  try { startTab = sessionStorage.getItem('abpTab') || 'ledger'; } catch (e) {}
+  showTab(startTab === 'jobs' ? 'jobs' : 'ledger');
+  $('signout').addEventListener('click', P.signOut);
+  load();
+})();

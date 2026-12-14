@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Owner: Client Files | As-Built Company</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/portal/portal.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">AS-BUILT<small>COMPANY</small></a>
+  <div class="who hide" id="who"><span id="who-email"></span><button type="button" id="signout">Sign out</button></div>
+</header>
+<main>
+  <h1>Client files: owner page</h1>
+
+  <section class="card hide" id="signin">
+    <form id="f-email">
+      <p class="lead">Owner sign-in. We email a 6-digit code to your owner address.</p>
+      <label for="email">Email address</label>
+      <input type="email" id="email" autocomplete="email" required>
+      <p style="margin-top:14px"><button class="btn wide" id="b-email" type="submit">Email me a code</button></p>
+      <p class="msg" id="m-email" role="status"></p>
+    </form>
+    <form id="f-code" class="hide">
+      <p class="lead">A code is on its way to <strong id="sent-to"></strong>.</p>
+      <label for="code">6-digit code</label>
+      <input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required>
+      <p style="margin-top:14px"><button class="btn wide" id="b-code" type="submit">Sign in</button></p>
+      <p class="msg" id="m-code" role="status"></p>
+      <p><button class="btn ghost small" type="button" id="again">Use a different email or send a new code</button></p>
+    </form>
+  </section>
+
+  <p class="msg err hide" id="notowner">This email is not an owner account. Clients use the <a href="/portal/">client page</a>.</p>
+
+  <div id="app" class="hide">
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab" id="t-ledger" role="tab">Ledger</button>
+      <button type="button" class="tab" id="t-jobs" role="tab">Jobs and files</button>
+    </div>
+
+    <div id="tab-ledger">
+      <div class="stats" id="l-stats"></div>
+      <div class="row" id="l-filters" style="margin:14px 0 4px"></div>
+      <div id="l-list"></div>
+    </div>
+
+    <div id="tab-jobs">
+    <section class="card">
+      <h2>Add a job</h2>
+      <form id="f-job">
+        <div class="grid2">
+          <div><label for="j-name">Client name</label><input type="text" id="j-name" required maxlength="120"></div>
+          <div><label for="j-email">Client email</label><input type="email" id="j-email" required></div>
+        </div>
+        <label for="j-address">Job address</label>
+        <input type="text" id="j-address" required maxlength="200">
+        <label for="j-amount">Balance due to unlock ($)</label>
+        <input type="text" id="j-amount" inputmode="decimal" required placeholder="0.00">
+        <label for="j-deposit">Deposit already received ($, optional, for the ledger)</label>
+        <input type="text" id="j-deposit" inputmode="decimal" placeholder="0.00">
+        <p style="margin-top:14px"><button class="btn" type="submit" id="b-job">Add job</button></p>
+        <p class="msg" id="m-job" role="status"></p>
+      </form>
+    </section>
+
+    <div id="jobs"></div>
+
+    <section class="card">
+      <h2>Other ways to pay</h2>
+      <p class="lead">Clients with a balance due are told the recommended way is to pay you directly with no fee (Zelle, Venmo, PayPal, check or bank transfer), and that files are released once you confirm the payment. Card payments add a 3% fee paid by the client. Put the details here (your Zelle, PayPal and Venmo names or numbers, check address, bank details). Only signed-in clients see it.</p>
+      <label for="paynote">Payment instructions</label>
+      <textarea id="paynote" maxlength="1500"></textarea>
+      <p style="margin-top:14px"><button class="btn ghost" type="button" id="b-note">Save</button></p>
+      <p class="msg" id="m-note" role="status"></p>
+      <p class="sub" id="stripe-state"></p>
+    </section>
+    </div>
+  </div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="/portal/common.js"></script>
+<script src="/portal/admin/admin.js"></script>
+</body>
+</html>
