@@ -405,6 +405,9 @@
   function updateRunningTotal() {
     var d = collect(), bar = byId('iq-running'), numEl = byId('iq-running-num'), note = byId('iq-running-note');
     var list = byId('iq-running-list');
+    // The lot size lookup next to the Lot sq. ft. box searches for this address.
+    var lotSearch = byId('iq-lot-search');
+    if (lotSearch) lotSearch.href = 'https://www.google.com/search?q=' + encodeURIComponent((val('street') && val('city') ? fullAddress() + ' ' : '') + 'lot size sq. ft.');
     var n = Object.keys(d.scopes).length;
     list.textContent = '';
     list.hidden = true;
