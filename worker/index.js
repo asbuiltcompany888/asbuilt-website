@@ -161,6 +161,7 @@ async function api(request, env, url) {
   if (p[0] === 'settings' && p[1] === 'qr' && p.length === 3 && m === 'PUT') return putPayQr(request, env, owner(me), p[2]);
   if (p[0] === 'settings' && p[1] === 'qr' && p.length === 3 && m === 'DELETE') return deletePayQr(env, owner(me), p[2]);
   if (p[0] === 'pay' && p[1] === 'qr' && p.length === 3 && m === 'GET') return getPayQr(env, p[2]);
+  if (p[0] === 'import' && p[1] === 'ledger' && p.length === 2 && m === 'POST') return importLedger(request, env, owner(me));
 
   throw new HttpError(404, 'Not found.');
 }
@@ -433,6 +434,44 @@ async function createJob(request, env) {
   if (b.signedQuote) list.push(env.DB.prepare(`UPDATE signed_quotes SET job_id = ? WHERE id = ?`).bind(id, String(b.signedQuote)));
   await env.DB.batch(list);
   return json({ ok: true, id });
+}
+
+// Copy of jobs from the old claude.ai ledger into this one. No email is sent to anyone.
+// A job that was already copied (same ref) is left exactly as it is, so running it twice changes nothing.
+async function importLedger(request, env) {
+  const b = await body(request);
+  const rows = Array.isArray(b.jobs) ? b.jobs.slice(0, 500) : [];
+  const have = new Set((await env.DB.prepare(`SELECT id FROM jobs WHERE id LIKE 'led-%'`).all()).results.map((x) => x.id));
+  const list = [], added = [], skipped = [];
+  for (const r of rows) {
+    const ref = String(r.ref || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 80);
+    if (!ref) throw new HttpError(400, 'Each job needs a ref.');
+    const id = 'led-' + ref;
+    if (have.has(id)) { skipped.push(ref); continue; }
+    have.add(id);
+    const name = cleanText(r.clientName, 120), email = cleanEmail(r.clientEmail), address = cleanText(r.address, 200);
+    const total = Number(r.totalCents), made = Number(r.createdAt);
+    if (!name || !email || !address || !Number.isInteger(total) || total < 0 || total > 100000000 || !Number.isFinite(made)) {
+      throw new HttpError(400, 'Job ' + ref + ' needs a name, email, address, total and date.');
+    }
+    const pays = (Array.isArray(r.payments) ? r.payments : []).map((p) => ({
+      cents: Number(p.cents), at: Number(p.at), method: (cleanText(p.method, 30) || 'other').toLowerCase(), note: cleanText(p.note, 120) || '',
+    })).sort((x, y) => x.at - y.at);
+    if (pays.some((p) => !Number.isInteger(p.cents) || p.cents <= 0 || !Number.isFinite(p.at))) throw new HttpError(400, 'Job ' + ref + ' has a bad payment.');
+    const got = pays.reduce((n, p) => n + p.cents, 0);
+    if (got > total) throw new HttpError(400, 'Job ' + ref + ' has more paid than its total.');
+    const paid = total > 0 && got === total;
+    const last = pays[pays.length - 1];
+    list.push(env.DB.prepare(
+      `INSERT INTO jobs (id, client_name, client_email, address, amount_cents, paid, paid_at, paid_method, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(id, name, email, address, paid ? last.cents : total - got, paid ? 1 : 0, paid ? last.at : null, paid ? last.method : null, made));
+    pays.forEach((p, i) => list.push(env.DB.prepare(
+      `INSERT INTO payments (id, job_id, cents, method, note, final, at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).bind(id + '-p' + (i + 1), id, p.cents, p.method, p.note, paid && i === pays.length - 1 ? 1 : 0, p.at)));
+    added.push(ref);
+  }
+  if (list.length) await env.DB.batch(list);
+  return json({ ok: true, added, skipped });
 }
 
 async function getJob(env, id) {
