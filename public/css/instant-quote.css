@@ -158,30 +158,32 @@
 .iq-terms { margin-top: 0.5rem; text-align: center; }
 .iq-sheet .iq-final { font-weight: 700; text-decoration: underline; margin-bottom: 0.5rem; }
 .iq-sign { display: grid; grid-template-columns: 2fr 1fr; gap: 2rem; align-items: end; margin: 1.5rem 0 1rem; }
-/* The signature box: signed on screen with a finger or mouse, and printed with the sheet. */
-.iq-sigwrap { position: relative; height: 7.5rem; background: #F5F8FC; border: 1.5px dashed #9DB4D0; border-bottom: 0; border-radius: 6px 6px 0 0; }
-.iq-sigpad { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: left bottom; touch-action: none; cursor: crosshair; }
-.iq-sighint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 0.5rem; color: #6B7A90; font-size: 0.85rem; pointer-events: none; }
-.iq-sighint[hidden] { display: none; }
-.iq-sign-locked .iq-sigwrap { background: none; border-color: transparent; }
-.iq-sign-locked .iq-sigpad { cursor: default; }
+/* Who accepted the quote: the name, or the saved signature picture on a quote signed before December 2026. */
+.iq-sigval { min-height: 1.6rem; padding: 0 0.2rem 0.3rem; font-size: 1rem; }
+.iq-signote { font-size: 0.75rem; color: #44546A; }
+.iq-sigimg { display: block; max-width: 100%; height: 6rem; object-fit: contain; object-position: left bottom; }
 .iq-dateval { min-height: 1.6rem; padding: 0 0.2rem 0.3rem; font-size: 1rem; }
 .iq-accept { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid #D5DCE6; border-radius: 8px; background: #F5F8FC; }
 .iq-accept-title { font-weight: 700; font-size: 1.1rem; margin-bottom: 0.3rem; }
 .iq-accept p { margin: 0 0 0.9rem; }
 .iq-accept .iq-actions { margin-bottom: 0; }
+.iq-agree { display: flex; align-items: flex-start; gap: 0.7rem; margin: 1rem 0; cursor: pointer; font-weight: 600; line-height: 1.45; }
+.iq-agree-box { flex: none; width: 1.4rem; height: 1.4rem; margin: 0.05rem 0 0; accent-color: var(--color-accent); cursor: pointer; }
+.iq-agree a { text-decoration: underline; }
+.iq-accept-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+.iq-accept .iq-agree-note { margin: 0.7rem 0 0; font-size: 0.85rem; color: var(--color-muted); }
 .iq-accept .iq-accept-status { margin: 0.8rem 0 0; font-weight: 600; }
 .iq-accept .iq-accept-status:empty { display: none; }
 .iq-line { border-top: 1px solid #0A1F3D; padding-top: 0.3rem; font-size: 0.75rem; color: #44546A; }
 .iq-sheet .iq-thanks { font-weight: 400; font-style: italic; text-align: center; margin-top: 0.75rem; }
 
-/* "What happens after you sign" steps in the accept panel */
+/* "What happens after you accept" steps in the accept panel */
 .iq-next { margin: 0.9rem 0; padding: 0.8rem 1rem; background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-md); text-align: left; }
 .iq-next-title { font-weight: 700; margin-bottom: 0.4rem; }
 .iq-next ol { margin: 0; padding-left: 1.2rem; }
 .iq-next li { margin: 0.25rem 0; font-size: 0.95rem; }
 
-/* thank-you pop-up after a signed quote is sent */
+/* thank-you pop-up after a quote is accepted */
 .iq-modal { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(6, 22, 41, 0.6); }
 .iq-modal-box { width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto; background: #fff; color: var(--color-text); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: 0 20px 60px rgba(6, 22, 41, 0.4); }
 .iq-modal-title { margin: 0 0 0.6rem; font-size: 1.4rem; }
@@ -249,10 +251,9 @@
   .iq-totals .iq-kv { padding: 0.3rem 0.45rem; }
   .iq-big-num { font-size: 24pt; }
   .iq-sign { margin: 2mm 0 2mm; }
-  .iq-sigwrap { height: 22mm; background: none; border: 0; }
+  .iq-sigimg { height: 20mm; }
   .iq-sheet .iq-thanks { margin-top: 1.5mm; }
-  .iq-sighint { display: none; }
-  .iq-dateval { font-size: 11pt; }
+  .iq-dateval, .iq-sigval { font-size: 11pt; }
   /* Long quotes: tighten everything so the sheet still fits one page. */
   .iq-dense { font-size: 9pt; padding-top: 8mm; padding-bottom: 6mm; }
   .iq-dense .iq-table { font-size: 8.5pt; }
@@ -267,7 +268,7 @@
   .iq-dense p { margin-bottom: 0.12rem; }
   .iq-dense .iq-thanks { margin-top: 1.5mm; }
   .iq-dense .iq-sign { margin: 2mm 0 2mm; }
-  .iq-dense .iq-sigwrap { height: 14mm; }
+  .iq-dense .iq-sigimg { height: 13mm; }
   .iq-dense .iq-terms { margin-top: 0; }
   @page { margin: 0; }
 }
