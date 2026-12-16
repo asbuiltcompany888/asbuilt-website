@@ -47,15 +47,15 @@
     ]);
   }
 
-  // A quote the client signed, before any drawings exist: where the project stands and what to do next.
+  // A quote the client accepted, before any drawings exist: where the project stands and what to do next.
   function quoteCard(s, d) {
     function step(text, sub) { return el('li', {}, [el('div', { text: text })].concat(sub ? [sub] : [])); }
     return el('section', { class: 'card' }, [
       el('div', { class: 'jobhead' }, [
-        el('div', {}, [el('h2', { text: s.address }), el('div', { class: 'sub', text: 'Quote signed ' + new Date(s.signedAt).toLocaleDateString() + (s.number ? ' · #' + s.number : '') })]),
+        el('div', {}, [el('h2', { text: s.address }), el('div', { class: 'sub', text: 'Quote accepted ' + new Date(s.signedAt).toLocaleDateString() + (s.number ? ' · #' + s.number : '') })]),
         el('span', { class: 'badge wait', text: 'In progress' }),
       ]),
-      el('p', {}, [el('a', { class: 'btn ghost small', href: s.sheet, target: '_blank', rel: 'noopener', text: 'View your signed quote' })]),
+      el('p', {}, [el('a', { class: 'btn ghost small', href: s.sheet, target: '_blank', rel: 'noopener', text: 'View your accepted quote' })]),
       el('h3', { text: 'What happens next' }),
       el('ol', { class: 'steps' }, [
         step('Pay the 20% deposit of ' + P.money(s.depositCents) + '. It is due before the project starts.',
