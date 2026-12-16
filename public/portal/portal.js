@@ -91,8 +91,12 @@
       el('div', { class: 'jobhead' }, [
         el('div', {}, [el('h2', { text: j.address }), el('div', { class: 'sub', text: 'Prepared for ' + j.clientName })]),
         j.paid ? el('span', { class: 'badge paid', text: 'Paid' })
-          : j.pending ? el('span', { class: 'badge wait', text: 'Payment processing' })
-          : el('span', { class: 'badge due', text: 'Balance due' }),
+          : el('div', { class: 'badges' }, [
+            j.depositPaid ? el('span', { class: 'badge paid', text: 'Deposit paid' })
+              : el('span', { class: 'badge due', text: 'Deposit unpaid' }),
+            j.pending ? el('span', { class: 'badge wait', text: 'Payment processing' })
+              : j.files.length ? el('span', { class: 'badge due', text: 'Balance due' }) : null,
+          ]),
       ]),
     ]);
 
@@ -114,8 +118,27 @@
     });
     card.appendChild(list);
 
-    if (!j.paid) card.appendChild(payBox(j, d));
+    // The balance is asked for only once the drawings are posted. Before that, only an unpaid deposit is shown.
+    if (!j.paid && (j.files.length || j.pending)) card.appendChild(payBox(j, d));
+    else if (!j.paid && !j.depositPaid) card.appendChild(depositBox(j, d));
     return card;
+  }
+
+  function depositBox(j, d) {
+    return el('div', { class: 'paybox' }, [
+      el('div', { class: 'sub', text: 'Deposit due before the project starts' }),
+      j.depositCents ? el('div', { class: 'amount', text: P.money(j.depositCents) })
+        : el('p', { text: 'Your 20% deposit is due before the project starts.' }),
+      el('div', { class: 'free' }, [
+        el('p', { text: 'Zelle, Venmo, PayPal, check or bank transfer (ACH) cost you nothing extra.' }),
+        qrBlock(d),
+        d.payNote ? el('p', { class: 'paynote', text: d.payNote })
+          : (d.payQr || []).length ? null : el('p', { class: 'sub', text: 'Call or email us for the payment details.' }),
+        el('p', { class: 'paynote', text: 'On site: you can also pay the deposit at the start of our visit, with a check made out to ' +
+          (d.checkPayee || 'us') + ', or in cash.' }),
+        el('p', { class: 'sub', text: 'After you pay, there is nothing else to do. This page shows "Deposit paid" once we confirm it.' }),
+      ]),
+    ]);
   }
 
   function previewBlock(f) {

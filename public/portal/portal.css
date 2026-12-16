@@ -40,6 +40,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .badge.due { background: #FDECEC; color: var(--red); }
 .badge.paid { background: #E7F6EE; color: var(--green); }
 .badge.wait { background: #FFF6E0; color: #6B4E00; }
+.badges { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .jobhead { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .sub { color: var(--mute); font-size: 0.9rem; overflow-wrap: anywhere; }
 ul.files { list-style: none; margin: 0; padding: 0; }
