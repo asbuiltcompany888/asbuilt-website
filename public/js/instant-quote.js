@@ -80,6 +80,11 @@
 
   /* Emails the customer a copy of their quote with a link to open and sign it.
    * Uses EmailJS (emailjs.com) connected to the business Gmail. Leave any ID blank to switch this off. */
+  /* The Terms and Conditions a customer agrees to when they accept a quote (the page is /terms/).
+     version must match the dated copy in public/terms/ and the TERMS_VERSIONS list in worker/index.js.
+     Change the terms with terms-source/make_terms.py. */
+  var TERMS = { version: '2026-12-15', url: '/terms/' };
+
   var EMAILJS = { publicKey: 'hMbOCVd9AfP8-QQv7', serviceId: 'service_d2kbywg', templateId: 'template_3k6v99g', from: 'hello@asbuiltcompany.com' };
 
   var ORDER = ['floorPlan', 'sitePlan', 'roofPlan', 'extElev', 'intElev', 'sections', 'rcp', 'electrical', 'mep', 'heights', 'video360'];
@@ -676,20 +681,16 @@
     if (q.minAdd) terms.appendChild(el('p', null, 'Every job has a ' + money(PRICING.minimumJob) + ' minimum, which has been applied to this quote.'));
     terms.appendChild(el('p', 'iq-final', 'Final price would be calculated through the completed as-built drawings total sq. ft.'));
     terms.appendChild(el('p', null, 'The deposit is due now, before the project starts. Payment instructions are sent as soon as you accept this quote.'));
-    terms.appendChild(el('p', null, 'If you accept this quote, please sign below and send this form to jonathan@asbuiltcompany.com'));
+    terms.appendChild(el('p', null, 'This quote is subject to our Terms and Conditions: www.asbuiltcompany.com' + TERMS.url));
     sheet.appendChild(terms);
 
-    // Signature: a box the customer signs on screen with a finger or mouse. It prints with the sheet.
+    // Who accepted the quote and when. Filled in when the customer accepts online. A quote signed before
+    // December 2026 shows its saved signature picture here instead.
     var sign = el('div', 'iq-sign');
     var sigCol = el('div', 'iq-sigcol');
-    var sigWrap = el('div', 'iq-sigwrap');
-    var pad = el('canvas', 'iq-sigpad');
-    pad.setAttribute('aria-label', 'Signature box: sign here with your finger or mouse');
-    sigWrap.appendChild(pad);
-    var hint = el('div', 'iq-sighint', 'Sign here with your finger or mouse');
-    sigWrap.appendChild(hint);
-    sigCol.appendChild(sigWrap);
-    sigCol.appendChild(el('div', 'iq-line', 'Signature of Authorized Person'));
+    var sigVal = el('div', 'iq-sigval', '');
+    sigCol.appendChild(sigVal);
+    sigCol.appendChild(el('div', 'iq-line', 'Accepted by'));
     var dateCol = el('div', 'iq-sigcol');
     var dateVal = el('div', 'iq-dateval', '');
     dateCol.appendChild(dateVal);
@@ -699,51 +700,18 @@
     sheet.appendChild(sign);
     sheet.appendChild(el('p', 'iq-thanks', d.name + ', we thank you so much for considering us for your as-built needs!'));
 
-    var ctx = null, drawing = false, signed = false, locked = false;
-    function setup() {
-      if (ctx) return;
-      var r = pad.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-      pad.width = Math.max(1, Math.round(r.width * dpr));
-      pad.height = Math.max(1, Math.round(r.height * dpr));
-      ctx = pad.getContext('2d');
-      ctx.scale(dpr, dpr);
-      ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0A1F3D';
-    }
-    function at(e) { var r = pad.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
-    pad.addEventListener('pointerdown', function (e) {
-      if (locked) return;
-      e.preventDefault(); setup();
-      drawing = true;
-      try { pad.setPointerCapture(e.pointerId); } catch (err) {}
-      var p = at(e);
-      ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0] + 0.1, p[1] + 0.1); ctx.stroke();
-      if (!signed) { signed = true; hint.hidden = true; dateVal.textContent = fmtDate(new Date()); sheet.className += ' iq-signed'; }
-    });
-    pad.addEventListener('pointermove', function (e) {
-      if (!drawing) return;
-      e.preventDefault();
-      var p = at(e); ctx.lineTo(p[0], p[1]); ctx.stroke();
-    });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { pad.addEventListener(n, function () { drawing = false; }); });
     sheet.iqSign = {
-      isSigned: function () { return signed; },
-      lock: function () { locked = true; sheet.className += ' iq-sign-locked'; },
-      // The drawn signature as a PNG picture (text form), for saving with the signed quote.
-      image: function () { try { return signed ? pad.toDataURL('image/png') : ''; } catch (err) { return ''; } },
-      // Show a saved signature in the box (owner viewing a signed quote). dateText is the signing date.
-      showSaved: function (img, dateText) {
-        setup();
-        var r = pad.getBoundingClientRect();
-        ctx.clearRect(0, 0, r.width, r.height);
-        ctx.drawImage(img, 0, 0, r.width, r.height);
-        signed = true; locked = true; hint.hidden = true; dateVal.textContent = dateText;
-        sheet.className += ' iq-signed iq-sign-locked';
+      accepted: function (name, dateText, version) {
+        sigVal.textContent = '';
+        sigVal.appendChild(el('strong', null, name));
+        sigVal.appendChild(el('div', 'iq-signote', 'Accepted online. Agreed to the Terms and Conditions, version ' + version + '.'));
+        dateVal.textContent = dateText;
       },
-      clear: function () {
-        if (locked) return;
-        if (ctx) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, pad.width, pad.height); ctx.restore(); }
-        signed = false; hint.hidden = false; dateVal.textContent = '';
-        sheet.className = sheet.className.replace(' iq-signed', '');
+      // A quote signed with the old signature box. dateText is the signing date.
+      showSaved: function (img, dateText) {
+        img.className = 'iq-sigimg'; img.alt = 'Signature';
+        sigVal.textContent = ''; sigVal.appendChild(img);
+        dateVal.textContent = dateText;
       }
     };
     return sheet;
@@ -813,7 +781,7 @@
     return 'ABQ1:' + (b64.match(/.{1,64}/g) || []).join('\n') + ':END';
   }
 
-  /* The whole quote packed into a link, so the customer can reopen it later and sign it.
+  /* The whole quote packed into a link, so the customer can reopen it later and accept it.
      It rides in the part of the address after "#", which browsers never send to a server. */
   function packQuote(d, q) {
     var dd = {};
@@ -837,7 +805,7 @@
     return c ? location.origin + '/quote/#q=' + c : '';
   }
 
-  /* Email the customer their quote and the link to sign it. Resolves true only when it was sent. */
+  /* Email the customer their quote and the link to accept it. Resolves true only when it was sent. */
   function emailCustomer(d, q, link) {
     if (!EMAILJS.publicKey || !EMAILJS.serviceId || !EMAILJS.templateId || !link) return Promise.resolve(false);
     // Only the live site sends real email; local test copies never do.
@@ -865,35 +833,36 @@
     }).then(function (r) { return r.ok; }).catch(function () { return false; });
   }
 
-  /* signedAt: set when the customer has signed the quote on screen and is sending their acceptance. */
-  /* Keep the signed quote (with the drawn signature) in the private client portal, so the owner can
-     open it and the customer gets a signed copy by email. Resolves to { url, view, emailed }, or null
-     when it could not be saved. Never blocks the team email. */
-  function saveSigned(d, q, signature) {
-    if (!signature || !/^https?:$/.test(location.protocol)) return Promise.resolve(null);
+  /* Keep the accepted quote in the private client portal, with the version of the terms the customer
+     agreed to, so the owner can open it and the customer gets a copy by email. Resolves to
+     { url, view, emailed }, or null when it could not be saved. Never blocks the team email. */
+  function saveAccepted(d, q) {
+    if (!/^https?:$/.test(location.protocol)) return Promise.resolve(null);
     return fetch('/api/quotes/signed', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: packQuote(d, q), signature: signature, number: quoteNumber(d) })
+      body: JSON.stringify({ code: packQuote(d, q), agreed: true, terms: TERMS.version, number: quoteNumber(d) })
     }).then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { return j && j.url ? j : null; })
       .catch(function () { return null; });
   }
 
-  function send(d, q, reason, signedAt, link, saved) {
+  /* acceptedAt: set when the customer has accepted the quote and is sending their acceptance. */
+  function send(d, q, reason, acceptedAt, link, saved) {
     var key = val('access_key');
     if (!key) return Promise.resolve(false);
     if (form.elements['botcheck'].checked) return Promise.resolve(false);
     var subject = (q ? 'Instant quote ' + money(q.total) : 'Custom quote request') + ' - ' + d.street + ', ' + d.city;
     var message = summaryText(d, q, reason);
-    if (link) message += '\n\nCustomer link to open and sign this quote:\n' + link;
-    if (signedAt) {
-      subject = 'QUOTE ACCEPTED AND SIGNED ' + money(q.total) + ' - ' + d.street + ', ' + d.city;
-      message = 'QUOTE ACCEPTED. ' + d.name + ' signed this quote on screen on ' + signedAt + '.\n' +
+    if (link) message += '\n\nCustomer link to open and accept this quote:\n' + link;
+    if (acceptedAt) {
+      subject = 'QUOTE ACCEPTED ' + money(q.total) + ' - ' + d.street + ', ' + d.city;
+      message = 'QUOTE ACCEPTED. ' + d.name + ' accepted this quote online on ' + acceptedAt +
+        ' and agreed to the Terms and Conditions, version ' + TERMS.version + '.\n' +
         (saved
-          ? 'Signed quote with the signature:\n' + saved.view + '\n\nIn the portal (Signed quotes, add as job):\n' + saved.url + '\n\n' +
-            (saved.emailed ? 'A signed copy was emailed to ' + d.email + '.\n\n' : 'The signed copy could NOT be emailed to the customer.\n\n')
-          : 'The drawn signature is on the customer\'s copy of the quote; it could not be saved to the portal.\n\n') + message;
+          ? 'Accepted quote:\n' + saved.view + '\n\nIn the portal (Accepted quotes, add as job):\n' + saved.url + '\n\n' +
+            (saved.emailed ? 'A copy was emailed to ' + d.email + '.\n\n' : 'The copy could NOT be emailed to the customer.\n\n')
+          : 'This acceptance could not be saved to the portal, and the customer was NOT emailed a copy. Keep this email as the record.\n\n') + message;
     }
     return fetch('https://api.web3forms.com/submit', {
       method: 'POST',
@@ -928,14 +897,14 @@
     });
   });
 
-  /* The pop-up after a signed quote is sent: thank you, check your email, and the client account. */
+  /* The pop-up after a quote is accepted: thank you, check your email, and the client account. */
   function thankYou(d, q, saved) {
     var back = el('div', 'iq-modal iq-no-print');
     back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true'); back.setAttribute('aria-label', 'Thank you');
     var box = el('div', 'iq-modal-box');
     box.appendChild(el('h3', 'iq-modal-title', 'Thank you, ' + d.name + '!'));
-    box.appendChild(el('p', null, 'Your signed quote has been sent to us. We’ll contact you to schedule the site visit.'));
-    if (saved && saved.emailed) box.appendChild(el('p', null, 'Please check your email (' + d.email + ') for a copy of your signed quote.'));
+    box.appendChild(el('p', null, 'We received your acceptance. We’ll contact you to schedule the site visit.'));
+    if (saved && saved.emailed) box.appendChild(el('p', null, 'Please check your email (' + d.email + ') for a copy of your accepted quote and the terms.'));
     var dep = el('p', 'iq-modal-due');
     dep.appendChild(el('strong', null, 'Next step: your 20% deposit of ' + money(q.deposit) + ' is due now, before the project starts.'));
     dep.appendChild(document.createTextNode(saved && saved.payInfo ? ' See your email for how to pay.' : ' We will send you the payment details.'));
@@ -996,14 +965,13 @@
       out.appendChild(bar);
       var sheetEl = renderQuote(d, q, when);
       out.appendChild(sheetEl);
-      // Accept the quote: sign in the box on the sheet, then send.
+      // Accept the quote: tick the box for the terms, then one button.
       var accept = el('div', 'iq-accept iq-no-print');
       accept.appendChild(el('div', 'iq-accept-title', 'Ready to go ahead?'));
-      accept.appendChild(el('p', null, 'Sign in the box on the quote with your finger or mouse, then send it to us. You can still print or save a signed copy for yourself.'));
       var nextBox = el('div', 'iq-next');
-      nextBox.appendChild(el('div', 'iq-next-title', 'What happens after you sign'));
+      nextBox.appendChild(el('div', 'iq-next-title', 'What happens after you accept'));
       var nextList = el('ol', null);
-      ['We email you a signed copy and set up your client account (no password needed).',
+      ['We email you a copy and set up your client account (no password needed).',
        'You pay the 20% deposit of ' + money(q.deposit) + '. It is due before the project starts.',
        'We contact you to schedule the site visit, then measure the building (estimated ' + q.measure + ' on site).',
        'We post your drawings in your client account (estimated ' + q.delivery + ' after the visit) and email you.',
@@ -1011,42 +979,49 @@
       ].forEach(function (s) { nextList.appendChild(el('li', null, s)); });
       nextBox.appendChild(nextList);
       accept.appendChild(nextBox);
+      var agree = el('label', 'iq-agree');
+      var agreeBox = el('input');
+      agreeBox.type = 'checkbox'; agreeBox.className = 'iq-agree-box'; agreeBox.autocomplete = 'off';
+      var agreeText = el('span', null, 'I have read and agree to the ');
+      var termsLink = el('a', null, 'Terms and Conditions');
+      termsLink.href = TERMS.url; termsLink.target = '_blank'; termsLink.rel = 'noopener';
+      agreeText.appendChild(termsLink);
+      agreeText.appendChild(document.createTextNode(', including the limit on liability.'));
+      agree.appendChild(agreeBox);
+      agree.appendChild(agreeText);
+      accept.appendChild(agree);
       var abar = el('div', 'iq-actions');
-      var sendBtn = el('button', 'btn', 'Send signed quote');
-      sendBtn.type = 'button';
-      var clearBtn = el('button', 'btn btn-secondary', 'Clear signature');
-      clearBtn.type = 'button';
+      var sendBtn = el('button', 'btn iq-accept-btn', 'Accept quote');
+      sendBtn.type = 'button'; sendBtn.disabled = true;
+      agreeBox.addEventListener('change', function () { sendBtn.disabled = !agreeBox.checked; });
       abar.appendChild(sendBtn);
-      abar.appendChild(clearBtn);
       accept.appendChild(abar);
+      accept.appendChild(el('p', 'iq-agree-note', 'By clicking “Accept quote”, you accept this quote for ' + money(q.total) + ' and confirm you are authorized to do so.'));
       var astatus = el('p', 'iq-accept-status', '');
       astatus.setAttribute('role', 'status');
       accept.appendChild(astatus);
       out.appendChild(accept);
-      clearBtn.addEventListener('click', function () { sheetEl.iqSign.clear(); astatus.textContent = ''; });
       sendBtn.addEventListener('click', function () {
-        if (!sheetEl.iqSign.isSigned()) {
-          astatus.textContent = 'Please sign in the box on the quote first.';
-          sheetEl.querySelector('.iq-sign').scrollIntoView({ behavior: 'smooth', block: 'center' });
-          return;
-        }
-        sendBtn.disabled = true; clearBtn.disabled = true;
-        astatus.textContent = 'Sending your signed quote…';
-        var signedAt = new Date().toLocaleString('en-US');
+        if (!agreeBox.checked || sendBtn.disabled) return;
+        sendBtn.disabled = true; agreeBox.disabled = true;
+        astatus.textContent = 'Sending…';
+        var at = new Date();
         var savedInfo = null;
-        saveSigned(d, q, sheetEl.iqSign.image()).then(function (saved) {
+        saveAccepted(d, q).then(function (saved) {
           savedInfo = saved;
-          return send(d, q, null, signedAt, null, saved);
+          return send(d, q, null, at.toLocaleString('en-US'), null, saved);
         }).then(function (ok) {
-          if (ok) {
-            sheetEl.iqSign.lock();
-            astatus.textContent = 'Thank you, ' + d.name + '. Your signed quote has been sent. ' +
-              (savedInfo && savedInfo.emailed ? 'We emailed a signed copy to ' + d.email + '. ' : '') +
-              'We’ll contact you to schedule the site visit. Use “Download / print PDF” to keep your signed copy.';
+          // Saved in the portal OR emailed to the team: either one means we have the acceptance.
+          if (ok || savedInfo) {
+            sheetEl.iqSign.accepted(d.name, fmtDate(at), TERMS.version);
+            sendBtn.textContent = 'Accepted';
+            astatus.textContent = 'Thank you, ' + d.name + '. Your quote is accepted. ' +
+              (savedInfo && savedInfo.emailed ? 'We emailed a copy to ' + d.email + '. ' : '') +
+              'We’ll contact you to schedule the site visit. Use “Download / print PDF” to keep a copy.';
             thankYou(d, q, savedInfo);
           } else {
-            sendBtn.disabled = false; clearBtn.disabled = false;
-            astatus.textContent = 'We couldn’t send it automatically. Please use “Download / print PDF” and email the signed quote to jonathan@asbuiltcompany.com.';
+            sendBtn.disabled = false; agreeBox.disabled = false;
+            astatus.textContent = 'We couldn’t send it. Please try again, or email jonathan@asbuiltcompany.com to accept this quote.';
           }
         });
       });
@@ -1067,27 +1042,35 @@
 
   show(1, true);
 
-  // Opened from the link in the customer's quote email: show that quote again so it can be signed.
+  // Opened from the link in the customer's quote email: show that quote again so it can be accepted.
   (function () {
     var m = /^#q=([A-Za-z0-9_-]+)(?:&signed=([A-Za-z0-9_-]+)(?:&k=([a-f0-9]+))?)?$/.exec(location.hash);
     var saved = m ? unpackQuote(m[1]) : null;
     if (!saved) return;
     present(saved.d, saved.q, '', saved.t);
     if (!m[2]) return;
-    // Owner view of a signed quote: put the saved signature in the box. Only a signed-in owner gets it.
+    // An accepted quote: show who accepted it and when (or the saved signature on an older one).
     var accept = out.querySelector('.iq-accept'), sheetEl = out.querySelector('.iq-sheet');
     if (accept) accept.hidden = true;
     var mailBtn = out.querySelector('.iq-mailme');
     if (mailBtn) mailBtn.style.display = 'none';
-    var note = el('p', 'iq-status iq-no-print', 'Loading the signature…');
+    var note = el('p', 'iq-status iq-no-print', 'Loading the acceptance…');
     out.insertBefore(note, out.firstChild);
     fetch('/api/quotes/signed/' + encodeURIComponent(m[2]) + '/signature' + (m[3] ? '?k=' + m[3] : ''), { credentials: 'same-origin' })
       .then(function (r) {
         if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'signin' : 'missing');
+        if (/json/.test(r.headers.get('Content-Type') || '')) {
+          return r.json().then(function (a) {
+            if (sheetEl) sheetEl.iqSign.accepted(a.name, fmtDate(new Date(a.at)), a.terms);
+            note.textContent = 'Accepted quote, accepted ' + new Date(a.at).toLocaleString('en-US') + '. Use “Download / print PDF” to save it.';
+            return null;
+          });
+        }
         var when = r.headers.get('X-Signed-At');
         return r.blob().then(function (b) { return { blob: b, when: when }; });
       })
       .then(function (got) {
+        if (!got) return;
         var img = new Image();
         img.onload = function () {
           if (sheetEl && sheetEl.iqSign) sheetEl.iqSign.showSaved(img, got.when ? fmtDate(new Date(Number(got.when))) : '');
@@ -1097,8 +1080,8 @@
       })
       .catch(function (e) {
         note.textContent = e.message === 'signin'
-          ? 'To see the signature, sign in on the owner page first, then open this link again.'
-          : 'The signature for this quote could not be found.';
+          ? 'To see the acceptance, sign in on the owner page first, then open this link again.'
+          : 'The acceptance for this quote could not be found.';
       });
   })();
 })();
