@@ -24,6 +24,9 @@ const PAY_QR = { zelle: 'Zelle', paypal: 'PayPal', venmo: 'Venmo' };
 const MAX_QR = 2 * 1024 * 1024;
 // Who a check is written to.
 const CHECK_PAYEE = 'Jonathan Chen';
+// Versions of the Terms and Conditions a client can accept with a quote. Each has a dated copy at
+// /terms/<version>.txt that must never change. Add the new version here before the quote page uses it.
+const TERMS_VERSIONS = ['2026-12-15'];
 const STRIPE_VERSION = '2026-11-18.endive';
 // Card payments add this percent on top of the balance (the client covers the card cost).
 // Paying the owner directly (Zelle, Venmo, PayPal, check, bank transfer) has no fee.
@@ -60,12 +63,13 @@ const SCHEMA = [
      id TEXT PRIMARY KEY, job_id TEXT NOT NULL, cents INTEGER NOT NULL, method TEXT NOT NULL, note TEXT,
      ref TEXT, final INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS payments_job ON payments (job_id)`,
-  // Quotes signed on the website quote page. code = the packed quote (the part after #q= in a quote link);
-  // the drawn signature is a PNG in the private bucket at signed/<id>.png.
+  // Quotes accepted on the website quote page. code = the packed quote (the part after #q= in a quote link).
+  // terms = the version of the Terms and Conditions the client agreed to. Older rows have no terms: those were
+  // signed on screen, and the signature is a PNG in the private bucket at signed/<id>.png.
   `CREATE TABLE IF NOT EXISTS signed_quotes (
      id TEXT PRIMARY KEY, code TEXT NOT NULL, number TEXT, name TEXT NOT NULL, email TEXT NOT NULL, address TEXT NOT NULL,
      total_cents INTEGER NOT NULL DEFAULT 0, deposit_cents INTEGER NOT NULL DEFAULT 0, signed_at INTEGER NOT NULL,
-     ip TEXT, ua TEXT, job_id TEXT)`,
+     ip TEXT, ua TEXT, job_id TEXT, terms TEXT)`,
 ];
 
 const state = { ready: false, key: null };
@@ -111,7 +115,7 @@ async function api(request, env, url) {
     if (p[1] === 'logout') return authLogout(request, env);
   }
 
-  // The quote page (no sign-in) hands in a signed quote.
+  // The quote page (no sign-in) hands in an accepted quote.
   if (p[0] === 'quotes' && p[1] === 'signed' && p.length === 2 && m === 'POST') return saveSignedQuote(request, env, url);
   // Short link used in emails: opens the signed quote sheet. The long quote code stays out of the email.
   if (p[0] === 'quotes' && p[1] === 'signed' && p.length === 4 && p[3] === 'open' && m === 'GET') {
@@ -121,7 +125,7 @@ async function api(request, env, url) {
     if (!row) throw new HttpError(404, 'Signed quote not found.');
     return new Response(null, { status: 302, headers: { Location: url.origin + '/quote/#q=' + row.code + '&signed=' + row.id + '&k=' + k, 'Cache-Control': 'no-store' } });
   }
-  // The signature picture: for whoever holds the key from the signed-quote email, or a signed-in owner.
+  // The acceptance (or the signature picture on older quotes): for whoever holds the key from the signed-quote email, or a signed-in owner.
   if (p[0] === 'quotes' && p[1] === 'signed' && p.length === 4 && p[3] === 'signature' && m === 'GET') {
     const k = url.searchParams.get('k') || '';
     if (!(k && safeEqual(k, await signedKey(p[2])))) {
@@ -176,6 +180,12 @@ function owner(me) {
 async function ready(env) {
   if (state.ready) return;
   await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
+  // The live table was made before the terms column existed: add it once.
+  try { await env.DB.prepare(`SELECT terms FROM signed_quotes LIMIT 1`).first(); }
+  catch (e) {
+    try { await env.DB.prepare(`ALTER TABLE signed_quotes ADD COLUMN terms TEXT`).run(); }
+    catch (e2) { await env.DB.prepare(`SELECT terms FROM signed_quotes LIMIT 1`).first(); } // another copy added it first
+  }
   // The key that signs download links and hashes sign-in codes lives only in the private database.
   await env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('signing_key', ?)`).bind(randomId(32)).run();
   state.key = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'signing_key'`).first('value');
@@ -369,7 +379,7 @@ async function listJobs(env, me) {
     checkPayee: CHECK_PAYEE,
     signedQuotes: me.owner ? signed.map((s) => ({
       id: s.id, number: s.number || '', name: s.name, email: s.email, address: s.address, totalCents: s.total_cents,
-      depositCents: s.deposit_cents, signedAt: s.signed_at, ip: s.ip || '', device: s.ua || '', jobId: s.job_id || '',
+      depositCents: s.deposit_cents, signedAt: s.signed_at, ip: s.ip || '', device: s.ua || '', jobId: s.job_id || '', terms: s.terms || '',
       sheet: '/quote/#q=' + s.code + '&signed=' + s.id + '&k=' + keys[s.id],
     })) : undefined,
     // For a client: quotes they signed that we have not turned into a job yet, so their account is never empty.
@@ -616,7 +626,7 @@ async function notifyClient(env, me, id, url) {
 // ---------------------------------------------------------------- signed quotes from the website quote page
 
 const MAX_QUOTE_CODE = 24000;
-const MAX_SIGNATURE = 400 * 1024;
+
 
 // The key in a signed-quote link. Only the Worker can make it, so the signature opens only from our emails.
 async function signedKey(id) {
@@ -638,16 +648,13 @@ function unpackQuoteCode(code) {
 async function saveSignedQuote(request, env, url) {
   const b = await body(request);
   const code = String(b.code || '');
-  const sig = String(b.signature || '');
   if (!/^[A-Za-z0-9_-]{20,}$/.test(code) || code.length > MAX_QUOTE_CODE) throw new HttpError(400, 'Bad quote.');
   const o = unpackQuoteCode(code);
   if (!o) throw new HttpError(400, 'Bad quote.');
-  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(sig);
-  if (!m || m[1].length > MAX_SIGNATURE * 1.4) throw new HttpError(400, 'Bad signature.');
-  const bin = atob(m[1]);
-  if (bin.length < 100 || bin.length > MAX_SIGNATURE || bin.slice(1, 4) !== 'PNG') throw new HttpError(400, 'Bad signature.');
-  const png = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) png[i] = bin.charCodeAt(i);
+  // The only way to accept: the checkbox, for a known version of the terms.
+  if (b.agreed !== true) throw new HttpError(400, 'Please reload the page and agree to the terms to accept this quote.');
+  const terms = String(b.terms || '');
+  if (!TERMS_VERSIONS.includes(terms)) throw new HttpError(400, 'The terms have changed. Please reload the page.');
 
   const email = cleanEmail(o.d.email);
   const name = cleanText(o.d.name, 120);
@@ -663,15 +670,24 @@ async function saveSignedQuote(request, env, url) {
   if (hour >= 6 || day >= 150) throw new HttpError(429, 'Too many signed quotes. Please email us instead.');
 
   const id = randomId(12);
-  await env.FILES.put(`signed/${id}.png`, png.buffer, { httpMetadata: { contentType: 'image/png' } });
   await env.DB.prepare(
-    `INSERT INTO signed_quotes (id, code, number, name, email, address, total_cents, deposit_cents, signed_at, ip, ua)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO signed_quotes (id, code, number, name, email, address, total_cents, deposit_cents, signed_at, ip, ua, terms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).bind(id, code, cleanText(b.number, 40), name, email, address, cents(o.q.total), cents(o.q.deposit), now, ip,
-    cleanText(request.headers.get('User-Agent'), 300)).run();
+    cleanText(request.headers.get('User-Agent'), 300), terms).run();
   const view = url.origin + '/api/quotes/signed/' + id + '/open?k=' + (await signedKey(id));
   const account = url.origin + '/portal/';
-  // The client's own signed copy. Best effort: the quote is saved even if this email fails.
+  const termsUrl = terms ? url.origin + '/terms/' + terms + '.txt' : '';
+  // The full terms go in the email too, so the client has their own copy. Without them, the link still works.
+  let termsText = '';
+  if (terms) {
+    try {
+      const t = await env.ASSETS.fetch(new Request(termsUrl));
+      const body = t.ok ? (await t.text()).replace(/^\uFEFF/, '').trim() : '';
+      if (body.includes(terms) && !/<html/i.test(body)) termsText = body;
+    } catch (e) { console.error('terms copy failed', e && e.message); }
+  }
+  // The client's own copy. Best effort: the quote is saved even if this email fails.
   let emailed = false, payInfo = false;
   try {
     const dollars = (v) => money(cents(v));
@@ -680,8 +696,8 @@ async function saveSignedQuote(request, env, url) {
     payInfo = true;
     const qrNames = qr.map((x) => x.label).join(qr.length === 2 ? ' or ' : ', ');
     const lines = o.q.rows.slice(0, 40).map((r) => cleanText(r && r.desc, 120) + ': ' + dollars(r && r.amount));
-    emailed = await sendEmail(env, email, 'Your signed As-Built Company quote for ' + address,
-      'Hi ' + name + ',\n\nThank you. We received your signed quote for ' + address + '.\n\n' + lines.join('\n') +
+    emailed = await sendEmail(env, email, 'Your ' + (terms ? 'accepted' : 'signed') + ' As-Built Company quote for ' + address,
+      'Hi ' + name + ',\n\nThank you. We received your ' + (terms ? 'accepted' : 'signed') + ' quote for ' + address + '.\n\n' + lines.join('\n') +
       '\n\nTotal: ' + dollars(o.q.total) + '\nDeposit (20%): ' + dollars(o.q.deposit) +
       '\n\nNEXT STEP: your deposit of ' + dollars(o.q.deposit) + ' is due now, before the project starts.\n' +
       'How to pay the deposit:\n' +
@@ -689,20 +705,23 @@ async function saveSignedQuote(request, env, url) {
       (payNote ? payNote + '\n' : '') +
       '- On site: you can also pay at the start of our visit, with a check made out to ' + CHECK_PAYEE + ' for ' + dollars(o.q.deposit) + ', or in cash.\n' +
       (payNote || qr.length ? '' : 'For other ways to pay, reply to this email and we will send the details.\n') +
-      '\n\nYour signed copy, with your signature:\n' + view +
+      (terms ? '\n\nYour accepted quote:\n' + view + '\n\nThe Terms and Conditions you agreed to (version ' + terms + '):\n' + termsUrl
+        : '\n\nYour signed copy, with your signature:\n' + view) +
       '\n\nYour client account is ready. Sign in here with this email address (no password, we email you a code):\n' +
       account + '\nYour drawings will be posted there when they are finished.' +
       '\n\nWhat happens next:\n1. You pay the deposit.\n2. We contact you to schedule the site visit.\n3. We measure the building.\n' +
       '4. We email you when your drawings are posted in your client account.\n5. You preview them, pay the balance, and download the PDF and DWG files.' +
       '\n\nHOW TO GET READY FOR OUR VISIT\nA few simple things help us measure everything in one trip:\n- Open all blinds and curtains.\n- Turn on the lights. Every room should be well lit.\n- Unlock every room, closet, garage and gate, and keep the doors unblocked.\n- Clear an easy path through each room and around the outside of the building.\n- Make sure we can get in: have someone there to let us in, or tell us how to get access.\n- If the building has tenants, please let them know about the visit ahead of time, so we can get into every unit.\n- The building should not be under construction on the day we measure. If work is going on, tell us and we will pick a better day.\nThank you, it makes a big difference!' +
-      '\n\nQuestions? Reply to this email or call (626) 625-9247.\n\nAs-Built Company',
-      { [view]: 'View your signed quote', [account]: 'Open your client account' });
+      '\n\nQuestions? Reply to this email or call (626) 625-9247.\n\nAs-Built Company' +
+      (termsText ? '\n\n----------------------------------------\nYOUR COPY OF THE TERMS\n\n' + termsText : ''),
+      { [view]: terms ? 'View your accepted quote' : 'View your signed quote', [account]: 'Open your client account', [termsUrl]: 'Read the Terms and Conditions' });
   } catch (e) { console.error('signed quote email failed', e && e.message); }
   return json({ ok: true, id, url: url.origin + '/portal/admin/#signed=' + id, view, emailed, payInfo: emailed && payInfo });
 }
 
 async function signedSignature(env, id) {
-  const row = await env.DB.prepare(`SELECT id, signed_at FROM signed_quotes WHERE id = ?`).bind(id).first();
+  const row = await env.DB.prepare(`SELECT id, name, signed_at, terms FROM signed_quotes WHERE id = ?`).bind(id).first();
+  if (row && row.terms) return json({ accepted: true, name: row.name, at: row.signed_at, terms: row.terms });
   const obj = row && await env.FILES.get(`signed/${row.id}.png`);
   if (!obj) throw new HttpError(404, 'Signed quote not found.');
   return new Response(obj.body, { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'private, no-store', 'X-Signed-At': String(row.signed_at) } });
