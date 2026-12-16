@@ -70,9 +70,9 @@
       document.createTextNode('Clients are only told about paying on site by check or cash. Add your QR codes or payment details. '),
       el('button', { class: 'btn ghost small', type: 'button', text: 'Fill them in', onclick: function () { showTab('jobs'); $('paynote').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('paynote').focus(); } })]));
     if (waiting.length) items.push(el('p', { class: 'msg' }, [
-      el('strong', { text: waiting.length === 1 ? '1 signed quote is waiting. ' : waiting.length + ' signed quotes are waiting. ' }),
+      el('strong', { text: waiting.length === 1 ? '1 accepted quote is waiting. ' : waiting.length + ' accepted quotes are waiting. ' }),
       document.createTextNode('Add ' + (waiting.length === 1 ? 'it' : 'them') + ' as a job so you can upload files and track payment. '),
-      el('button', { class: 'btn ghost small', type: 'button', text: 'Open signed quotes', onclick: function () { showTab('quotes'); } })]));
+      el('button', { class: 'btn ghost small', type: 'button', text: 'Open accepted quotes', onclick: function () { showTab('quotes'); } })]));
     var ready = d.jobs.filter(function (j) { return !j.paid && j.files.length && !j.notifiedAt; });
     ready.forEach(function (j) { items.push(el('p', { class: 'msg' }, [
       el('strong', { text: j.address + ': ' }), document.createTextNode('files are uploaded but the client has not been told. Tap "Email client" on the job. ')])); });
@@ -80,13 +80,13 @@
     if (!d.jobs.length && !(d.signedQuotes || []).length) $('howto').open = true;
   }
 
-  // ---- signed quotes from the website quote page ----
+  // ---- accepted quotes from the website quote page ----
 
   var wantSigned = (new URLSearchParams(location.hash.replace(/^#/, ''))).get('signed') || '';
   function renderQuotes(d) {
     var list = $('q-list'), quotes = d.signedQuotes || [];
-    $('t-quotes').textContent = 'Signed quotes' + (quotes.length ? ' (' + quotes.length + ')' : '');
-    if (!quotes.length) { list.replaceChildren(el('p', { class: 'lead', text: 'No signed quotes yet.' })); return; }
+    $('t-quotes').textContent = 'Accepted quotes' + (quotes.length ? ' (' + quotes.length + ')' : '');
+    if (!quotes.length) { list.replaceChildren(el('p', { class: 'lead', text: 'No accepted quotes yet.' })); return; }
     list.replaceChildren.apply(list, quotes.map(function (s) {
       var msg = el('p', { class: 'msg', role: 'status' });
       var job = d.jobs.filter(function (j) { return j.id === s.jobId; })[0];
@@ -94,14 +94,14 @@
         el('div', { class: 'lhead' }, [el('div', { class: 'laddr', text: s.address }),
           job ? el('span', { class: 'badge paid', text: 'Job added' }) : el('span', { class: 'badge wait', text: 'Not a job yet' })]),
         el('div', { class: 'sub', text: s.name + ' · ' + s.email + (s.number ? ' · #' + s.number : '') }),
-        el('div', { class: 'sub', text: 'Signed ' + new Date(s.signedAt).toLocaleString() + (s.ip ? ' · IP ' + s.ip : '') }),
+        el('div', { class: 'sub', text: (s.terms ? 'Accepted ' : 'Signed ') + new Date(s.signedAt).toLocaleString() + (s.terms ? ' · Agreed to terms ' + s.terms : '') + (s.ip ? ' · IP ' + s.ip : '') }),
         el('div', { class: 'lnums' }, [
           el('div', {}, [el('span', { text: 'Quote total' }), el('b', { text: P.money(s.totalCents) })]),
           el('div', {}, [el('span', { text: 'Deposit (20%)' }), el('b', { text: P.money(s.depositCents) })]),
           el('div', {}, [el('span', { text: 'After deposit' }), el('b', { text: P.money(s.totalCents - s.depositCents) })]),
         ]),
         el('div', { class: 'row', style: 'margin-top:12px' }, [
-          el('a', { class: 'btn', href: s.sheet, target: '_blank', rel: 'noopener', text: 'Open signed quote' }),
+          el('a', { class: 'btn', href: s.sheet, target: '_blank', rel: 'noopener', text: 'Open accepted quote' }),
           job ? el('span', { class: 'sub', text: 'In the ledger as ' + job.address }) :
             el('button', { class: 'btn ghost', type: 'button', text: 'Add as job', onclick: function (ev) {
               var paid = confirm('Has the ' + P.money(s.depositCents) + ' deposit been received?\n\nOK = yes, the client still owes ' +
@@ -120,10 +120,10 @@
             var mail = String(s.email || '').toLowerCase();
             var keeps = d.jobs.some(function (j) { return String(j.clientEmail || '').toLowerCase() === mail; }) ||
               quotes.some(function (o) { return o.id !== s.id && String(o.email || '').toLowerCase() === mail; });
-            if (!confirm('Delete the signed quote from ' + s.name + ' for ' + s.address + ', with its signature? This cannot be undone.\n\n' +
-              'The link in the signed-quote emails will stop working.\n\n' + (keeps
-                ? s.email + ' keeps their client login, because they have another job or signed quote.'
-                : 'WARNING: ' + s.email + ' will LOSE their client login. They will get no sign-in code until they sign a new quote or you add a job for them. To keep their login, tap Cancel and use "Add as job" first.'))) return;
+            if (!confirm('Delete the accepted quote from ' + s.name + ' for ' + s.address + ', with the record that they agreed to the terms? This cannot be undone.\n\n' +
+              'The link in the accepted-quote emails will stop working.\n\n' + (keeps
+                ? s.email + ' keeps their client login, because they have another job or accepted quote.'
+                : 'WARNING: ' + s.email + ' will LOSE their client login. They will get no sign-in code until they accept a new quote or you add a job for them. To keep their login, tap Cancel and use "Add as job" first.'))) return;
             var b = ev.currentTarget;
             b.disabled = true;
             P.api('DELETE', 'quotes/signed/' + encodeURIComponent(s.id)).then(load).catch(function (e) { P.say(msg, e.message, 'err'); b.disabled = false; });
@@ -133,7 +133,7 @@
       ];
       return el('section', { class: 'card', style: s.id === wantSigned ? 'border:2px solid var(--blue)' : '' }, kids);
     }));
-    // Opened from the link in the "QUOTE ACCEPTED AND SIGNED" email: go straight to it, once.
+    // Opened from the link in the "QUOTE ACCEPTED" email: go straight to it, once.
     if (wantSigned) { showTab('quotes'); history.replaceState(null, '', location.pathname); wantSigned = ''; }
   }
 
@@ -176,7 +176,7 @@
 
     var rows = d.jobs.filter(function (j) { return filter === 'all' || (filter === 'paid') === j.paid; }).map(function (j) { return ledgerRow(j); });
     var list = $('l-list');
-    if (!rows.length) list.replaceChildren(el('p', { class: 'lead', style: 'margin-top:14px', text: d.jobs.length ? 'No jobs in this view.' : 'No jobs yet. A job starts from a signed quote (Signed quotes tab, "Add as job") or from "Add a job" under "Jobs and files". Open "How this works" at the top for every step.' }));
+    if (!rows.length) list.replaceChildren(el('p', { class: 'lead', style: 'margin-top:14px', text: d.jobs.length ? 'No jobs in this view.' : 'No jobs yet. A job starts from an accepted quote (Accepted quotes tab, "Add as job") or from "Add a job" under "Jobs and files". Open "How this works" at the top for every step.' }));
     else list.replaceChildren.apply(list, rows);
   }
 
@@ -357,7 +357,7 @@
               act('Unlocking…', function () { return P.api('POST', 'jobs/' + id + '/paid', { paid: true, method: method.value }); })(ev);
             } }),
           ]),
-      j.signedSheet ? el('p', { style: 'margin:12px 0 0' }, [el('a', { class: 'btn ghost small', href: j.signedSheet, target: '_blank', rel: 'noopener', text: 'Open signed quote' })]) : el('span', {}),
+      j.signedSheet ? el('p', { style: 'margin:12px 0 0' }, [el('a', { class: 'btn ghost small', href: j.signedSheet, target: '_blank', rel: 'noopener', text: 'Open accepted quote' })]) : el('span', {}),
       el('h3', { text: 'Download record' }),
       downloadRecord(j),
       el('div', { class: 'row', style: 'margin-top:14px' }, [
