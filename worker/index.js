@@ -364,6 +364,11 @@ async function listJobs(env, me) {
     ? (await env.DB.prepare(`SELECT * FROM downloads WHERE role = 'client' AND at IS NOT NULL ORDER BY at DESC`).all()).results
     : [];
   const payments = me.owner ? (await env.DB.prepare(`SELECT * FROM payments ORDER BY at`).all()).results : [];
+  // For a client: which of their jobs have any payment recorded (deposit paid), and the deposit amount from their accepted quote.
+  const clientPaid = me.owner ? [] : (await env.DB.prepare(
+    `SELECT DISTINCT p.job_id FROM payments p JOIN jobs j ON j.id = p.job_id WHERE j.client_email = ?`).bind(me.email).all()).results;
+  const clientDeposits = me.owner ? [] : (await env.DB.prepare(
+    `SELECT job_id, deposit_cents FROM signed_quotes WHERE email = ? AND job_id IS NOT NULL`).bind(me.email).all()).results;
   const signed = me.owner
     ? (await env.DB.prepare(`SELECT * FROM signed_quotes ORDER BY signed_at DESC`).all()).results
     : (await env.DB.prepare(`SELECT * FROM signed_quotes WHERE email = ? AND job_id IS NULL ORDER BY signed_at DESC`).bind(me.email).all()).results;
@@ -395,6 +400,11 @@ async function listJobs(env, me) {
           id: f.id, name: f.name, kind: f.kind, size: f.size, pages: f.pages, locked: !j.paid,
         })),
       };
+      if (!me.owner) {
+        out.depositPaid = !!j.paid || clientPaid.some((x) => x.job_id === j.id);
+        const dq = clientDeposits.find((x) => x.job_id === j.id);
+        out.depositCents = dq ? dq.deposit_cents : 0;
+      }
       if (me.owner) {
         out.clientEmail = j.client_email; out.paidMethod = j.paid_method; out.notifiedAt = j.notified_at; out.stripeRef = j.stripe_ref;
         const sq = signed.find((s) => s.job_id === j.id);
