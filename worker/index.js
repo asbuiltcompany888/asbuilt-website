@@ -552,6 +552,9 @@ async function markPaid(request, env, me, id) {
 // The client hears right away that the payment was confirmed and the files are open. Best effort.
 async function tellClientUnlocked(env, job, origin) {
   if (!env.RESEND_API_KEY) return false;
+  // A job with no files posted (an older job kept only for the ledger) has nothing to unlock: no email.
+  const posted = await env.DB.prepare(`SELECT COUNT(*) AS n FROM files WHERE job_id = ?`).bind(job.id).first('n');
+  if (!posted) return false;
   const link = origin + '/portal/';
   try {
     return await sendEmail(env, job.client_email, 'Your files are unlocked: ' + job.address,
