@@ -26,7 +26,7 @@ const MAX_QR = 2 * 1024 * 1024;
 const CHECK_PAYEE = 'Jonathan Chen';
 // Versions of the Terms and Conditions a client can accept with a quote. Each has a dated copy at
 // /terms/<version>.txt that must never change. Add the new version here before the quote page uses it.
-const TERMS_VERSIONS = ['2026-12-15'];
+const TERMS_VERSIONS = ['2026-12-15', '2026-12-22'];
 const STRIPE_VERSION = '2026-11-18.endive';
 // Card payments add this percent on top of the balance (the client covers the card cost).
 // Paying the owner directly (Zelle, Venmo, PayPal, check, bank transfer) has no fee.
