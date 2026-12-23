@@ -62,8 +62,7 @@
           el('div', {}, [
             qrBlock(d),
             d.payNote ? el('p', { class: 'paynote', text: d.payNote }) : null,
-            el('p', { class: 'paynote', text: 'On site: you can also pay the deposit at the start of our visit, with a check made out to ' +
-              (d.checkPayee || 'us') + ' for ' + P.money(s.depositCents) + ', or in cash.' }),
+            el('p', { class: 'paynote', text: 'By check: made out to ' + (d.checkPayee || 'us') + ' for ' + P.money(s.depositCents) + '. Call or email us for the mailing address.' }),
             d.payNote || (d.payQr || []).length ? null : el('p', { class: 'sub', text: 'For other ways to pay, call or email us and we will send the details.' }),
           ])),
         step('We contact you to schedule the site visit, then measure the building.'),
@@ -134,8 +133,7 @@
         qrBlock(d),
         d.payNote ? el('p', { class: 'paynote', text: d.payNote })
           : (d.payQr || []).length ? null : el('p', { class: 'sub', text: 'Call or email us for the payment details.' }),
-        el('p', { class: 'paynote', text: 'On site: you can also pay the deposit at the start of our visit, with a check made out to ' +
-          (d.checkPayee || 'us') + ', or in cash.' }),
+        el('p', { class: 'paynote', text: 'By check: made out to ' + (d.checkPayee || 'us') + '. Call or email us for the mailing address.' }),
         el('p', { class: 'sub', text: 'After you pay, there is nothing else to do. This page shows "Deposit paid" once we confirm it.' }),
       ]),
     ]);
