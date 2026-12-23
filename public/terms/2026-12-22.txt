@@ -1,0 +1,61 @@
+﻿ASBUILT COMPANY LLC
+AS-BUILT SERVICES: TERMS AND CONDITIONS
+Version 2026-12-22, effective December 22, 2026
+
+1. PARTIES AND AGREEMENT
+This agreement is between Asbuilt Company LLC, also known as As-Built Company ("Company"), and the person or business that accepts a Company quote ("Client"). It covers the property and services named in that quote. The person accepting confirms they are authorized to do so for Client.
+The terms shown when a quote is accepted apply to that job. Later updates apply only to quotes accepted after the update.
+
+2. SERVICES
+Company will measure the accessible existing conditions and prepare the drawings and files listed in the quote. Anything not listed is not included.
+
+3. FEE
+(a) Deposit and balance. A 20% deposit is due when the quote is accepted, before the project starts. The balance is due on delivery. Company may hold final files until paid in full.
+(b) Final price. The quote is based on the square footage given to Company. The final price is calculated from the total square footage of the completed drawings, at the quote's rates. If the measured area is more than 10% larger than quoted, Company will notify Client before drafting the extra area, and Client may approve the added cost or reduce the scope.
+(c) Late payment. Unpaid balances may accrue a late charge of 1% per month, or the maximum allowed by law if lower.
+(d) Additional work. Additional work or return visits will be quoted and approved in writing first.
+
+4. ACCURACY
+Company will perform the services with reasonable care.
+(a) Floor areas. A floor area will be considered accurate if a re-measurement, using the same measurement method, boundaries and property conditions, differs by two percent (2%) or less. If the difference is greater, the parties will seek review by a mutually agreed, independent measurement professional before making a claim based on the difference.
+(b) Dimensions. Individual dimensions are intended to be within ±1 inch of conditions visible and accessible at the time of the site visit. The two percent (2%) tolerance in (a) does not apply to individual dimensions.
+(c) Drawing conventions. Drawings may show out-of-square, uneven or sloped conditions as straight, square or level, and may round dimensions.
+(d) BOMA. Floor areas follow a BOMA standard only if the quote names the standard and edition. Otherwise, they are for general reference.
+
+5. VERIFICATION
+Client will ensure that critical dimensions are verified in the field before design is finalized, permits are submitted, materials are ordered or fabricated, or construction begins.
+
+6. CONDITIONS NOT INCLUDED
+Company is not responsible for conditions that were concealed, inaccessible, unsafe to reach, or changed after the site visit. This includes conditions inside walls, above ceilings or underground.
+
+7. NOT A LAND SURVEY OR PROFESSIONAL DESIGN
+The services do not include a boundary or land survey, engineering, architecture, code review, or structural or hazardous-material inspection. Any property lines shown are approximate, come from available records, and must not be relied on to locate a boundary.
+
+8. REVIEW AND CORRECTIONS
+Client will review the drawings promptly. Company will correct its errors at no charge if notified in writing within 30 days of delivery. Added areas, added detail, design changes and property changes after the site visit are new work, not corrections, and will be quoted separately. This section does not extend the limit in Section 9.
+
+9. LIMITATION OF LIABILITY
+TO THE FULLEST EXTENT PERMITTED BY LAW, THE TOTAL LIABILITY OF COMPANY, INCLUDING ITS OWNERS, EMPLOYEES AND SUBCONTRACTORS, FOR ALL CLAIMS ARISING FROM THE SERVICES, INCLUDING NEGLIGENCE, WILL NOT EXCEED THE FEE PAID FOR THE JOB. NEITHER PARTY IS LIABLE FOR LOST PROFITS, DELAY OR OTHER INDIRECT DAMAGES. THIS DOES NOT LIMIT LIABILITY THAT CANNOT BE LIMITED BY LAW.
+Client may ask to negotiate a higher limit for an additional fee before accepting the quote.
+
+10. OWNERSHIP AND USE OF DRAWINGS
+Once paid in full, Client owns the delivered files. Company is not responsible for changes made by others or for use on another project. Others may not rely on the drawings without Company's written consent.
+Company may keep copies of its work but does not guarantee storage. Client is responsible for backing up delivered files. Company will not use identifiable photos, scans or tours of the property for marketing without Client's written permission.
+
+11. ACCESS
+Client confirms it has authority to allow the work, including scanning, photographing and recording the property, and will notify occupants. Client will provide safe access to all areas in scope, including keys, alarm codes and escorts, and will clear items blocking the view of walls and openings. Company does not move furniture or open walls or ceilings. Areas that are locked, blocked or unsafe may be omitted and noted on the drawings. Client will disclose known hazards before the visit.
+
+12. SCHEDULING
+Client may cancel or reschedule at no charge with at least 48 hours' notice. With less notice, or if Company arrives and cannot work because of access or site conditions within Client's control, Client will pay a trip fee of $150. Company may deduct the trip fee from the deposit. If no deposit has been paid, Client will pay it directly. If the job is rescheduled, the trip fee is in addition to the quoted fee. If Client cancels before the site work is done, Company will refund the rest of the deposit. After 30 minutes of waiting, time may be billed at $100 per hour. Return visits for areas that were unavailable will be quoted separately.
+
+13. CLIENT INFORMATION
+Company may rely on plans, records and other information Client provides and is not responsible for errors in them.
+
+14. DELAYS
+Delivery dates are estimates. Neither party is responsible for delays beyond its reasonable control, such as weather or site closures. This does not excuse payment.
+
+15. DISPUTES
+The parties will first try to resolve a dispute directly, then through mediation, before filing a lawsuit. Either party may still use small claims court.
+
+16. GENERAL
+California law governs. The accepted quote controls scope and price. These terms control everything else. Together they are the entire agreement, and changes must be in writing.
