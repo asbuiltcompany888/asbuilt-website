@@ -83,7 +83,7 @@
   /* The Terms and Conditions a customer agrees to when they accept a quote (the page is /terms/).
      version must match the dated copy in public/terms/ and the TERMS_VERSIONS list in worker/index.js.
      Change the terms with terms-source/make_terms.py. */
-  var TERMS = { version: '2026-12-15', url: '/terms/' };
+  var TERMS = { version: '2026-12-22', url: '/terms/' };
 
   var EMAILJS = { publicKey: 'hMbOCVd9AfP8-QQv7', serviceId: 'service_d2kbywg', templateId: 'template_3k6v99g', from: 'hello@asbuiltcompany.com' };
 
