@@ -67,7 +67,7 @@
     var waiting = (d.signedQuotes || []).filter(function (s) { return !s.jobId; });
     if (!d.payNote && !(d.payQr || []).length) items.push(el('p', { class: 'msg err' }, [
       el('strong', { text: 'Your payment instructions are empty. ' }),
-      document.createTextNode('Clients are only told about paying on site by check or cash. Add your QR codes or payment details. '),
+      document.createTextNode('Clients are only told about paying by check. Add your QR codes or payment details. '),
       el('button', { class: 'btn ghost small', type: 'button', text: 'Fill them in', onclick: function () { showTab('jobs'); $('paynote').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('paynote').focus(); } })]));
     if (waiting.length) items.push(el('p', { class: 'msg' }, [
       el('strong', { text: waiting.length === 1 ? '1 accepted quote is waiting. ' : waiting.length + ' accepted quotes are waiting. ' }),
