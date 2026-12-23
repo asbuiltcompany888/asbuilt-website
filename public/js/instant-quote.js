@@ -550,8 +550,8 @@
       deposit: Math.round(total * PRICING.depositPercent) / 100,
       // Electrical adds at least an hour on site (Jonathan, 2026-11-22).
       measure: d.scopes.electrical
-        ? (sqft < 10000 ? 'About 2 hours' : sqft < 100000 ? 'About 4 hours' : '< 1 day')
-        : (sqft < 10000 ? '< 1 hour' : sqft < 100000 ? 'About 3 hours' : '< 1 day'),
+        ? (sqft < 30000 ? 'About 2 hours' : sqft < 100000 ? 'About 4 hours' : '< 1 day')
+        : (sqft < 30000 ? '< 1 hour' : sqft < 100000 ? 'About 3 hours' : '< 1 day'),
       delivery: deliveryText(d, sqft)
     };
   }
@@ -665,8 +665,8 @@
     bottom.appendChild(est);
     var totals = el('div', 'iq-totals');
     kv(totals, 'SUBTOTAL', money(q.subtotal));
-    if (q.discount) kv(totals, 'DISCOUNT', money(-q.discount));
-    if (q.loyal) kv(totals, q.loyalPct + '% DISCOUNT', money(-q.loyal));
+    if (q.discount) { kv(totals, 'DISCOUNT', money(-q.discount)); totals.lastChild.className += ' iq-off'; }
+    if (q.loyal) { kv(totals, q.loyalPct + '% DISCOUNT', money(-q.loyal)); totals.lastChild.className += ' iq-off'; }
     if (q.minAdd) kv(totals, 'JOB MINIMUM', '+' + money(q.minAdd));
     kv(totals, 'TOTAL', money(q.total));
     kv(totals, PRICING.depositPercent + '% DEPOSIT', money(q.deposit));
