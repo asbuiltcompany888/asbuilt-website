@@ -294,7 +294,7 @@
         var b = ev.currentTarget;
         b.disabled = true;
         P.say(msg, label);
-        fn().then(function (text) { return load().then(function () { if (text) alert(text); }); })
+        fn().then(function (text) { return load().then(function () { if (typeof text === 'string' && text) alert(text); }); })
           .catch(function (e) { P.say(msg, e.message, 'err'); b.disabled = false; });
       };
     }
