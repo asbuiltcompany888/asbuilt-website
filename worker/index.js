@@ -716,7 +716,7 @@ async function saveSignedQuote(request, env, url) {
       'How to pay the deposit:\n' +
       (qr.length ? '- ' + qrNames + ': scan our QR code in your client account (link below).\n' : '') +
       (payNote ? payNote + '\n' : '') +
-      '- On site: you can also pay at the start of our visit, with a check made out to ' + CHECK_PAYEE + ' for ' + dollars(o.q.deposit) + ', or in cash.\n' +
+      '- Check: made out to ' + CHECK_PAYEE + ' for ' + dollars(o.q.deposit) + '. Reply to this email for the mailing address.\n' +
       (payNote || qr.length ? '' : 'For other ways to pay, reply to this email and we will send the details.\n') +
       (terms ? '\n\nYour accepted quote:\n' + view + '\n\nThe Terms and Conditions you agreed to (version ' + terms + '):\n' + termsUrl
         : '\n\nYour signed copy, with your signature:\n' + view) +
