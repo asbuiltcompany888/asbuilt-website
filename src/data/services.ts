@@ -274,14 +274,14 @@ export const SERVICES: Service[] = [
     name: 'Real Estate Floor Plans',
     title: 'Real Estate Floor Plans & Lease Drawings | As-Built Company',
     description:
-      'Dimensioned floor plans for listings, lease exhibits, and property records. Measured on site and typically delivered within 48 hours, from $750 for residential properties.',
+      'Dimensioned floor plans for listings, lease exhibits, and property records. Measured on site and delivered within 3 days, from $750 for residential properties.',
     eyebrow: 'Real Estate Floor Plans',
     h1Lead: 'Measured floor plans in',
-    h1Accent: '48 hours.',
-    lead: 'Dimensioned 2D floor plans for listings, lease drawings, and property records, measured on site and typically delivered within 48 hours of capture.',
+    h1Accent: '3 days.',
+    lead: 'Dimensioned 2D floor plans for listings, lease drawings, and property records, measured on site and delivered within 3 days of capture.',
     deliverables: [
       { title: 'Dimensioned floor plan', text: 'A clean 2D plan with room labels and dimensions, delivered as PDF.' },
-      { title: 'Fast turnaround', text: 'Standard delivery within 48 hours of the site visit for residential properties.' },
+      { title: 'Fast turnaround', text: 'Standard delivery within 3 days of the site visit for residential properties.' },
       { title: 'Room to grow', text: 'Because the plan comes from a scan, it can be upgraded to full as-built drawings later without a second visit.' },
     ],
     sections: [
@@ -311,7 +311,7 @@ export const SERVICES: Service[] = [
       },
       {
         q: 'How fast can I get it?',
-        a: 'Standard turnaround is 48 hours from the site visit for residential floor plans. Rush options are available for listing deadlines.',
+        a: 'Standard turnaround is within 3 days of the site visit for residential floor plans. Rush options are available for listing deadlines.',
       },
       {
         q: 'Can the floor plan be used for permits or design?',
