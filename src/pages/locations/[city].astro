@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { CITIES } from '../../data/cities';
+import { LOCAL_PROJECTS } from '../../data/projects';
 
 export function getStaticPaths() {
   return CITIES.map((city) => ({
@@ -10,6 +11,7 @@ export function getStaticPaths() {
 }
 
 const { city } = Astro.props;
+const localProjects = LOCAL_PROJECTS[city.slug] ?? [];
 
 const canonicalUrl = `https://asbuiltcompany.com/locations/${city.slug}/`;
 
@@ -112,7 +114,7 @@ const description = `Survey-grade 3D laser scanning and as-built documentation i
         <div class="icon-card">
           <div class="icon">⌂</div>
           <h3>Real Estate Floor Plans</h3>
-          <p>Dimensioned plans for {city.name} listings and lease documentation, often within 48 hours.</p>
+          <p>Dimensioned plans for {city.name} listings and lease documentation, delivered within 3 days.</p>
         </div>
         <div class="icon-card">
           <div class="icon">⊞</div>
@@ -122,6 +124,36 @@ const description = `Survey-grade 3D laser scanning and as-built documentation i
       </div>
     </div>
   </section>
+
+  {/* Real project examples in or near this location */}
+  {localProjects.length > 0 && (
+    <section class="section-surface">
+      <div class="container">
+        <div class="section-title-centered reveal">
+          <span class="eyebrow">Recent work</span>
+          <h2>Projects in and near {city.name}</h2>
+        </div>
+        <div class="grid grid-3">
+          {localProjects.map((p) => (
+            <div class="card">
+              <a href="/projects/" class="card-image has-thumb" aria-label={`${p.title}, ${p.city}: see all projects`}>
+                <img src={p.img} alt={`${p.title} floor plan, ${p.city}`} loading="lazy" />
+                <span class="card-badge">{p.badge}</span>
+              </a>
+              <div class="card-body">
+                <h3>{p.title}</h3>
+                <p set:html={p.copy}></p>
+              </div>
+              <div class="card-footer">
+                <span>{p.city}</span>
+                <a href="/projects/" class="arrow-link">See projects →</a>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )}
 
   {/* Areas served within the metro */}
   <section>
