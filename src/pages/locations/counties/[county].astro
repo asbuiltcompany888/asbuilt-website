@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { COUNTIES } from '../../../data/counties';
+import { LOCAL_PROJECTS } from '../../../data/projects';
 
 export function getStaticPaths() {
   return COUNTIES.map((county) => ({
@@ -10,6 +11,7 @@ export function getStaticPaths() {
 }
 
 const { county } = Astro.props;
+const localProjects = LOCAL_PROJECTS[county.slug] ?? [];
 
 const canonicalUrl = `https://asbuiltcompany.com/locations/counties/${county.slug}/`;
 
@@ -93,6 +95,36 @@ const description = `Survey-grade 3D laser scanning and as-built documentation a
               <h3>{c.name}</h3>
               <p>3D laser scanning and as-built drawings in {c.name}. <span class="arrow">→</span></p>
             </a>
+          ))}
+        </div>
+      </div>
+    </section>
+  )}
+
+  {/* Real project examples in or near this location */}
+  {localProjects.length > 0 && (
+    <section class="section-surface">
+      <div class="container">
+        <div class="section-title-centered reveal">
+          <span class="eyebrow">Recent work</span>
+          <h2>Projects in and near {county.name}</h2>
+        </div>
+        <div class="grid grid-3">
+          {localProjects.map((p) => (
+            <div class="card">
+              <a href="/projects/" class="card-image has-thumb" aria-label={`${p.title}, ${p.city}: see all projects`}>
+                <img src={p.img} alt={`${p.title} floor plan, ${p.city}`} loading="lazy" />
+                <span class="card-badge">{p.badge}</span>
+              </a>
+              <div class="card-body">
+                <h3>{p.title}</h3>
+                <p set:html={p.copy}></p>
+              </div>
+              <div class="card-footer">
+                <span>{p.city}</span>
+                <a href="/projects/" class="arrow-link">See projects →</a>
+              </div>
+            </div>
           ))}
         </div>
       </div>
