@@ -18,7 +18,7 @@ import BlogLayout from '../../layouts/BlogLayout.astro';
 
   <p><strong>Matterport</strong> is a visualization platform. Its cameras capture a space and stitch it into an immersive, navigable 3D tour with photographic detail. It's excellent at letting someone walk through a space remotely. It also produces approximate measurements, good enough to get a rough sense of a room, but it is not a survey-grade instrument, and its accuracy is not specified or guaranteed to the tolerances design and construction require.</p>
 
-  <p><strong>Survey-grade laser scanning</strong> (the kind done with instruments like the Leica BLK2GO or RTC360) captures the space as a dense point cloud of millions of precisely measured points, with accuracy stated and documented, typically a few millimeters. That point cloud is the measurement. From it you can produce CAD drawings, a Revit BIM model, and run clash detection, because every point has a trustworthy coordinate.</p>
+  <p><strong>Survey-grade laser scanning</strong> (the kind done with instruments like the Leica BLK2GO or RTC360) captures the space as a dense point cloud of millions of precisely measured points, with accuracy stated by the manufacturer: a few millimeters for a tripod scanner, about 10 millimeters indoors for a handheld one. That point cloud is the measurement. From it you can produce CAD drawings, a Revit BIM model, and run clash detection, because every point has a trustworthy coordinate.</p>
 
 
 
@@ -43,7 +43,7 @@ import BlogLayout from '../../layouts/BlogLayout.astro';
     </thead>
     <tbody>
       <tr><td>Primary purpose</td><td>Visualization, virtual tours</td><td>Measurement, as-builts, BIM</td></tr>
-      <tr><td>Accuracy</td><td>Approximate, not specified to survey tolerances</td><td>Documented, typically a few mm</td></tr>
+      <tr><td>Accuracy</td><td>Approximate, not specified to survey tolerances</td><td>Documented: a few mm (tripod) to about 10 mm (handheld)</td></tr>
       <tr><td>Best for</td><td>Marketing, remote walkthroughs, facility reference</td><td>Design, fabrication, construction, legal/forensic</td></tr>
       <tr><td>Output you can build from</td><td>Limited, rough dimensions only</td><td>CAD, Revit/BIM, clash detection</td></tr>
       <tr><td>Visual experience</td><td>Polished, photographic tour</td><td>Point cloud; a tour is an optional add-on</td></tr>

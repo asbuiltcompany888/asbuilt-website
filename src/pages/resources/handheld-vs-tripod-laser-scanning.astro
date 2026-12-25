@@ -1,0 +1,67 @@
+---
+import BlogLayout from '../../layouts/BlogLayout.astro';
+---
+<BlogLayout
+  title="Handheld vs. Tripod Laser Scanning: Which Does Your Building Need?"
+  description="Handheld scanners are fast. Tripod scanners are more precise. What the makers publish, in plain language, and how to choose for your project."
+  category="Article"
+  readTime="5 min"
+  datePublished="2026-12-24"
+  related={[
+    { href: '/resources/point-cloud-vs-manual-measurement/', label: 'How I Measure Buildings With Point Cloud Scanning' },
+    { href: '/resources/matterport-vs-laser-scanning/', label: 'Matterport vs. Laser Scanning' },
+    { href: '/services/3d-laser-scanning/', label: '3D laser scanning services' },
+  ]}
+>
+  <p>There are two common ways to laser scan a building. With a handheld scanner, someone walks through the rooms while it records. With a tripod scanner, someone sets it down, lets it spin, picks it up, and moves it to the next spot, over and over.</p>
+
+  <p>Both make a point cloud: millions of measured dots that show the shape of the building. The difference is speed against precision.</p>
+
+  <h2>What the maker says</h2>
+
+  <p>Here are two scanners from the same company, Leica, using its own published numbers.</p>
+
+  <table>
+    <thead>
+      <tr><th></th><th>Handheld (BLK2GO)</th><th>Tripod (RTC360)</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>How it works</td><td>Records while you walk</td><td>Records from fixed spots</td></tr>
+      <tr><td>Published accuracy</td><td>&plusmn;10 mm indoors, about 3/8&Prime;, in a controlled test</td><td>1.9 mm at 10 meters</td></tr>
+      <tr><td>Time in the building</td><td>Shorter</td><td>Longer, with many setups</td></tr>
+      <tr><td>Disruption</td><td>Low, people can keep working</td><td>Higher, each spot needs a clear view</td></tr>
+    </tbody>
+  </table>
+
+  <p>Sources: <a href="https://entertainment.leica-geosystems.com/wp-content/uploads/2024/08/BLK2GO_SpecSheet.pdf" rel="noopener">Leica BLK2GO spec sheet</a> and the <a href="https://atgusa.com/?p=16308" rel="noopener">RTC360 specifications listed by a Leica dealer</a>. The two numbers are not measured the same way, so read them as a guide, not a contest.</p>
+
+  <h2>When handheld is the right choice</h2>
+
+  <ul>
+    <li>Floor plans for a remodel, an addition, or a lease</li>
+    <li>Homes, offices, shops, restaurants, and warehouses</li>
+    <li>Occupied buildings, where a long visit is a problem</li>
+    <li>Layouts with many small rooms, which would need a lot of tripod setups</li>
+  </ul>
+
+  <p>This is most of the work we do, and it is why we carry a BLK2GO. Our drawings are intended to be within &plusmn;1 inch of the conditions we can see and reach on site, which suits planning and design work.</p>
+
+  <h2>When to ask for a tripod scanner</h2>
+
+  <ul>
+    <li>Parts will be made in a factory to fit the building, with no room for adjustment</li>
+    <li>You need to track small movements in a structure over time</li>
+    <li>Fine detail has to be recorded, such as carved stone or historic trim</li>
+    <li>Your engineer has set a tolerance tighter than a handheld scanner can meet</li>
+  </ul>
+
+  <p>If your job is on this list, tell us before you order. It is better to use the right tool, even when that means a different provider, than to find out during installation.</p>
+
+  <h2>What about property lines?</h2>
+
+  <p>Neither one settles where your property line is. That is the job of a licensed land surveyor, whatever scanner is used.</p>
+
+  <h2>One question to ask any provider</h2>
+
+  <p>Ask: &ldquo;How close will the finished drawing be to the real building?&rdquo; The scanner&rsquo;s number is only the start. People still turn the scan into lines and labels, and the drawing is what you will use. Get the answer in writing.</p>
+</BlogLayout>
