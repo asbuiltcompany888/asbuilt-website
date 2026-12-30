@@ -16,6 +16,10 @@ const CODE_MINUTES = 10;
 const CODE_TRIES = 5;
 const CODES_PER_HOUR = 5;
 const LINK_SECONDS = 300;
+// Owner password: wrong tries allowed per visitor in 15 minutes, and per owner email in an hour. The emailed code always works.
+const PASS_TRIES_VISITOR = 8;
+const PASS_TRIES_EMAIL = 30;
+const FRESH_MINUTES = 15; // a sign-in by emailed code this recent may set a new password without the old one
 const MAX_UPLOAD = 100 * 1024 * 1024;
 const MAX_PREVIEW = 8 * 1024 * 1024;
 const MAX_PAGES = 300;
@@ -73,6 +77,8 @@ const SCHEMA = [
      ip TEXT, ua TEXT, job_id TEXT, terms TEXT)`,
   // Paperwork kept with a job. info = what the invoice and receipts print (line items, sq ft, number, dates) for jobs
   // that did not come from a website quote. quote_name = a quote PDF the owner attached, at jobs/<id>/quote.pdf.
+  // Wrong owner-password tries. who = a hash of the visitor's address, or of the owner email.
+  `CREATE TABLE IF NOT EXISTS portal_pass_tries (who TEXT PRIMARY KEY, tries INTEGER NOT NULL, until INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS portal_papers (
      job_id TEXT PRIMARY KEY, info TEXT, quote_name TEXT, quote_at INTEGER)`,
 ];
@@ -117,6 +123,7 @@ async function api(request, env, url) {
   if (p[0] === 'auth' && m === 'POST' && p.length === 2) {
     if (p[1] === 'request') return authRequest(request, env);
     if (p[1] === 'verify') return authVerify(request, env);
+    if (p[1] === 'password') return authPassword(request, env);
     if (p[1] === 'logout') return authLogout(request, env);
   }
 
@@ -174,6 +181,7 @@ async function api(request, env, url) {
     if (p.length === 4 && p[2] === 'preview' && m === 'GET') return getPreview(env, me, p[1], p[3]);
   }
   if (p[0] === 'payments' && p.length === 2 && m === 'DELETE') return deletePayment(env, owner(me), p[1]);
+  if (p[0] === 'settings' && p[1] === 'password' && p.length === 2 && m === 'PUT') return setPassword(request, env, owner(me));
   if (p[0] === 'settings' && p.length === 1 && m === 'PUT') return saveSettings(request, env, owner(me));
   if (p[0] === 'settings' && p[1] === 'qr' && p.length === 3 && m === 'PUT') return putPayQr(request, env, owner(me), p[2]);
   if (p[0] === 'settings' && p[1] === 'qr' && p.length === 3 && m === 'DELETE') return deletePayQr(env, owner(me), p[2]);
@@ -204,6 +212,12 @@ async function ready(env) {
   catch (e) {
     try { await env.DB.prepare(`ALTER TABLE files ADD COLUMN unlocked INTEGER NOT NULL DEFAULT 0`).run(); }
     catch (e2) { await env.DB.prepare(`SELECT unlocked FROM files LIMIT 1`).first(); }
+  }
+  // portal_sessions.via = how this sign-in was made ('code' or 'password'). Same one-time addition.
+  try { await env.DB.prepare(`SELECT via FROM portal_sessions LIMIT 1`).first(); }
+  catch (e) {
+    try { await env.DB.prepare(`ALTER TABLE portal_sessions ADD COLUMN via TEXT`).run(); }
+    catch (e2) { await env.DB.prepare(`SELECT via FROM portal_sessions LIMIT 1`).first(); }
   }
   // The key that signs download links and hashes sign-in codes lives only in the private database.
   await env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('signing_key', ?)`).bind(randomId(32)).run();
@@ -337,16 +351,86 @@ async function authVerify(request, env) {
   if (!row || row.expires_at < now || row.attempts > CODE_TRIES) throw bad;
   if (!safeEqual(row.code_hash, await sha256(state.key + ':' + email + ':' + code))) throw bad;
 
-  const token = randomId(32);
+  await env.DB.prepare(`DELETE FROM otp WHERE email = ?`).bind(email).run();
+  return startSession(env, email, 'code');
+}
+
+async function startSession(env, email, via) {
+  const now = Date.now(), token = randomId(32);
   await env.DB.batch([
-    env.DB.prepare(`DELETE FROM otp WHERE email = ?`).bind(email),
     env.DB.prepare(`DELETE FROM portal_sessions WHERE expires_at < ?`).bind(now),
-    env.DB.prepare(`INSERT INTO portal_sessions (token_hash, email, expires_at) VALUES (?, ?, ?)`)
-      .bind(await sha256(token), email, now + SESSION_DAYS * 86400e3),
+    env.DB.prepare(`INSERT INTO portal_sessions (token_hash, email, expires_at, via) VALUES (?, ?, ?, ?)`)
+      .bind(await sha256(token), email, now + SESSION_DAYS * 86400e3, via),
   ]);
   return json({ ok: true, email, owner: owners(env).includes(email) }, 200, {
     'Set-Cookie': `${COOKIE}=${token}; Path=/api; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`,
   });
+}
+
+// ---- owner password. Only owners can have one; clients always use the emailed code.
+// The browser never sends the password itself: it sends a 64-character key made from it (PBKDF2, 600,000 rounds, see
+// passKey() in admin.js). We keep only a keyed, salted hash of that key, in settings under 'owner_pass:<email>'.
+
+function passHash(salt, key) { return hmacHex(state.key, 'owner-pass:' + salt + ':' + key); }
+
+async function passRow(env, email) {
+  const v = await env.DB.prepare(`SELECT value FROM settings WHERE key = ?`).bind('owner_pass:' + email).first('value');
+  return v ? JSON.parse(v) : null;
+}
+
+// Counts the try before checking it, so many tries at once cannot slip past the limit.
+async function passTry(env, who, minutes, max) {
+  const now = Date.now();
+  await env.DB.prepare(`INSERT INTO portal_pass_tries (who, tries, until) VALUES (?, 1, ?)
+    ON CONFLICT(who) DO UPDATE SET tries = CASE WHEN until < ? THEN 1 ELSE tries + 1 END, until = CASE WHEN until < ? THEN excluded.until ELSE until END`)
+    .bind(who, now + minutes * 60e3, now, now).run();
+  if ((await env.DB.prepare(`SELECT tries FROM portal_pass_tries WHERE who = ?`).bind(who).first('tries')) > max) {
+    throw new HttpError(429, 'Too many tries. Wait a while, or sign in with an emailed code.');
+  }
+}
+
+async function checkPassword(request, env, email, key) {
+  const visitor = await sha256(state.key + ':pass-ip:' + (request.headers.get('CF-Connecting-IP') || ''));
+  const account = await sha256(state.key + ':pass-email:' + email);
+  await passTry(env, visitor, 15, PASS_TRIES_VISITOR);
+  const isOwner = owners(env).includes(email);
+  if (isOwner) await passTry(env, account, 60, PASS_TRIES_EMAIL);
+  const row = isOwner ? await passRow(env, email) : null;
+  const good = /^[0-9a-f]{64}$/.test(key) && safeEqual(row ? row.hash : 'x'.repeat(64), await passHash(row ? row.salt : 'none', key));
+  if (good) await env.DB.prepare(`DELETE FROM portal_pass_tries WHERE who IN (?, ?) OR until < ?`).bind(visitor, account, Date.now()).run();
+  return good;
+}
+
+async function authPassword(request, env) {
+  const b = await body(request);
+  const email = cleanEmail(b.email);
+  // One answer for every failure, so nobody can test which email is the owner's.
+  if (!email || !(await checkPassword(request, env, email, String(b.key || '')))) {
+    throw new HttpError(400, 'Wrong email or password. If you have not chosen a password yet, use an emailed code.');
+  }
+  return startSession(env, email, 'password');
+}
+
+async function setPassword(request, env, me) {
+  const b = await body(request);
+  const key = String(b.key || '');
+  if (!/^[0-9a-f]{64}$/.test(key)) throw new HttpError(400, 'Bad request.');
+  if ((await passRow(env, me.email)) && !me.fresh && !(await checkPassword(request, env, me.email, String(b.current || '')))) {
+    throw new HttpError(400, 'Your current password is wrong. If you forgot it, sign out and sign in with an emailed code.');
+  }
+  const salt = randomId(16);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`)
+      .bind('owner_pass:' + me.email, JSON.stringify({ salt, hash: await passHash(salt, key), at: Date.now() })),
+    // Every other device has to sign in again.
+    env.DB.prepare(`DELETE FROM portal_sessions WHERE email = ? AND token_hash <> ?`).bind(me.email, await sha256(cookieToken(request))),
+  ]);
+  try {
+    await sendEmail(env, me.email, 'Your owner page password was changed',
+      'The password for the As-Built Company owner page was just set or changed. Other devices were signed out.\n\n' +
+      'If this was not you, sign in with an emailed code right away and choose a new password.\n\nAs-Built Company');
+  } catch (e) { console.error('password notice failed', e); }
+  return json({ ok: true });
 }
 
 function cookieToken(request) {
@@ -363,9 +447,10 @@ async function authLogout(request, env) {
 async function getSession(request, env) {
   const token = cookieToken(request);
   if (!token) return null;
-  const row = await env.DB.prepare(`SELECT email, expires_at FROM portal_sessions WHERE token_hash = ?`).bind(await sha256(token)).first();
+  const row = await env.DB.prepare(`SELECT email, expires_at, via FROM portal_sessions WHERE token_hash = ?`).bind(await sha256(token)).first();
   if (!row || row.expires_at < Date.now()) return null;
-  return { email: row.email, owner: owners(env).includes(row.email) };
+  const age = Date.now() - (row.expires_at - SESSION_DAYS * 86400e3);
+  return { email: row.email, owner: owners(env).includes(row.email), fresh: row.via === 'code' && age < FRESH_MINUTES * 60e3 };
 }
 
 // ---------------------------------------------------------------- jobs
@@ -403,6 +488,8 @@ async function listJobs(env, me) {
     payNote: payNote || '',
     payQr: await payQrList(env),
     checkPayee: CHECK_PAYEE,
+    // Owner only: 'none' = no password yet, 'ask' = changing it needs the current one, 'fresh' = just signed in by code.
+    password: me.owner ? (!(await passRow(env, me.email)) ? 'none' : me.fresh ? 'fresh' : 'ask') : undefined,
     signedQuotes: me.owner ? signed.map((s) => ({
       id: s.id, number: s.number || '', name: s.name, email: s.email, address: s.address, totalCents: s.total_cents,
       depositCents: s.deposit_cents, signedAt: s.signed_at, ip: s.ip || '', device: s.ua || '', jobId: s.job_id || '', terms: s.terms || '',
