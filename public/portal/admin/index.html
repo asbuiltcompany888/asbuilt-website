@@ -17,12 +17,23 @@
   <h1>Client files: owner page</h1>
 
   <section class="card hide" id="signin">
-    <form id="f-email">
-      <p class="lead">Owner sign-in. We email a 6-digit code to your owner address.</p>
+    <form id="f-pass">
+      <p class="lead">Owner sign-in.</p>
+      <label for="p-email">Email address</label>
+      <input type="email" id="p-email" name="username" autocomplete="username" required>
+      <label for="p-pass">Password</label>
+      <input type="password" id="p-pass" name="password" autocomplete="current-password" required>
+      <p style="margin-top:14px"><button class="btn wide" id="b-pass" type="submit">Sign in</button></p>
+      <p class="msg" id="m-pass" role="status"></p>
+      <p><button class="btn ghost small" type="button" id="use-code">Forgot it, or no password yet? Email me a code</button></p>
+    </form>
+    <form id="f-email" class="hide">
+      <p class="lead">We email a 6-digit code to your owner address.</p>
       <label for="email">Email address</label>
       <input type="email" id="email" autocomplete="email" required>
       <p style="margin-top:14px"><button class="btn wide" id="b-email" type="submit">Email me a code</button></p>
       <p class="msg" id="m-email" role="status"></p>
+      <p><button class="btn ghost small" type="button" id="use-pass">Use my password instead</button></p>
     </form>
     <form id="f-code" class="hide">
       <p class="lead">A code is on its way to <strong id="sent-to"></strong>.</p>
@@ -52,6 +63,22 @@
       <p class="sub">Clients never need a password: they sign in with their email and a 6-digit code. A client can sign in as soon as they have an accepted quote or a job under their email.</p>
     </details>
     <div id="todo"></div>
+    <details class="card" id="pw-box">
+      <summary><strong id="pw-title">Your password</strong> (tap to open)</summary>
+      <form id="f-pw">
+        <p class="lead" style="margin-top:12px">Use at least 10 characters. A few unrelated words work well. We never see or store the password itself. Saving it signs out your other devices.</p>
+        <input type="email" id="pw-user" name="username" autocomplete="username" class="hide" tabindex="-1" aria-hidden="true" readonly>
+        <div id="pw-old-row"><label for="pw-old">Current password</label>
+        <input type="password" id="pw-old" autocomplete="current-password"></div>
+        <label for="pw-new">New password</label>
+        <input type="password" id="pw-new" autocomplete="new-password" required>
+        <label for="pw-again">New password again</label>
+        <input type="password" id="pw-again" autocomplete="new-password" required>
+        <p><label style="font-weight:400"><input type="checkbox" id="pw-show" style="width:auto;margin-right:8px">Show what I type</label></p>
+        <p style="margin-top:14px"><button class="btn" type="submit" id="b-pw">Save password</button></p>
+      </form>
+      <p class="msg" id="m-pw" role="status"></p>
+    </details>
     <div class="tabs" role="tablist">
       <button type="button" class="tab" id="t-ledger" role="tab">Ledger</button>
       <button type="button" class="tab" id="t-jobs" role="tab">Jobs and files</button>

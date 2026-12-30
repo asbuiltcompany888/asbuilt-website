@@ -9,10 +9,78 @@
 
   function load() {
     return P.api('GET', 'jobs').then(render).catch(function (e) {
-      if (e.status === 401) P.signIn(load);
+      if (e.status === 401) signIn();
       else alert(e.message);
     });
   }
+
+  // ---- owner password (the emailed code stays as the way back in) ----
+
+  // The password never leaves this page: only this key made from it is sent.
+  function passKey(email, password) {
+    var enc = new TextEncoder();
+    return crypto.subtle.importKey('raw', enc.encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']).then(function (k) {
+      return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt: enc.encode('asbuiltcompany.com owner:' + email.trim().toLowerCase()) }, k, 256);
+    }).then(function (b) {
+      return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+    });
+  }
+
+  function signIn() {
+    P.signIn(load);
+    function swap(code) {
+      $('f-pass').classList.toggle('hide', code);
+      $('f-email').classList.toggle('hide', !code);
+      if (code && $('p-email').value) $('email').value = $('p-email').value;
+    }
+    $('use-code').addEventListener('click', function () { swap(true); });
+    $('use-pass').addEventListener('click', function () { swap(false); });
+    $('f-pass').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var btn = $('b-pass'), email = $('p-email').value.trim();
+      btn.disabled = true;
+      P.say($('m-pass'), 'Checking…');
+      passKey(email, $('p-pass').value).then(function (key) {
+        return P.api('POST', 'auth/password', { email: email, key: key });
+      }).then(function () {
+        $('p-pass').value = '';
+        $('signin').classList.add('hide');
+        return load();
+      }).catch(function (e) { P.say($('m-pass'), e.message, 'err'); btn.disabled = false; });
+    });
+  }
+
+  var ownerEmail = '', passState = '';
+  function renderPassword(d) {
+    ownerEmail = d.email;
+    passState = d.password;
+    $('pw-title').textContent = d.password === 'none' ? 'Choose a password' : 'Change your password';
+    $('pw-old-row').classList.toggle('hide', d.password !== 'ask');
+    $('pw-old').required = d.password === 'ask';
+    $('pw-user').value = d.email;
+  }
+
+  $('pw-show').addEventListener('change', function () {
+    ['pw-old', 'pw-new', 'pw-again'].forEach(function (id) { $(id).type = $('pw-show').checked ? 'text' : 'password'; });
+  });
+  $('f-pw').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var pw = $('pw-new').value, btn = $('b-pw');
+    var distinct = pw.split('').filter(function (c, i, a) { return a.indexOf(c) === i; }).length;
+    if (pw.length < 10) return P.say($('m-pw'), 'Please use at least 10 characters.', 'err');
+    if (distinct < 5 || /^(1234567890|password|qwerty|asbuilt)/i.test(pw) || pw.toLowerCase() === ownerEmail) return P.say($('m-pw'), 'That one is too easy to guess. Please choose another.', 'err');
+    if (pw !== $('pw-again').value) return P.say($('m-pw'), 'The two passwords do not match.', 'err');
+    btn.disabled = true;
+    P.say($('m-pw'), 'Saving…');
+    Promise.all([passKey(ownerEmail, pw), passState === 'ask' ? passKey(ownerEmail, $('pw-old').value) : '']).then(function (k) {
+      return P.api('PUT', 'settings/password', { key: k[0], current: k[1] });
+    }).then(function () {
+      $('f-pw').reset();
+      $('pw-show').dispatchEvent(new Event('change'));
+      P.say($('m-pw'), 'Password saved. Use it with ' + ownerEmail + ' next time you sign in.', 'ok');
+      return load();
+    }).catch(function (e) { P.say($('m-pw'), e.message, 'err'); }).then(function () { btn.disabled = false; });
+  });
 
   function render(d) {
     $('who').classList.remove('hide');
@@ -30,6 +98,7 @@
     renderLedger(d);
     renderQuotes(d);
     renderTodo(d);
+    renderPassword(d);
     renderQr(d);
   }
 
@@ -65,6 +134,9 @@
   function renderTodo(d) {
     var box = $('todo'), items = [];
     var waiting = (d.signedQuotes || []).filter(function (s) { return !s.jobId; });
+    if (d.password === 'none') items.push(el('p', { class: 'msg' }, [
+      el('strong', { text: 'You can sign in with a password instead of a code. ' }),
+      el('button', { class: 'btn ghost small', type: 'button', text: 'Choose a password', onclick: function () { $('pw-box').open = true; $('pw-new').focus(); } })]));
     if (!d.payNote && !(d.payQr || []).length) items.push(el('p', { class: 'msg err' }, [
       el('strong', { text: 'Your payment instructions are empty. ' }),
       document.createTextNode('Clients are only told about paying by check. Add your QR codes or payment details. '),
