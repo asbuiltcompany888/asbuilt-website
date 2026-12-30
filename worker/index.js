@@ -22,6 +22,7 @@ const MAX_PAGES = 300;
 // Payment QR codes the owner uploads (kept in the private bucket, shown only to signed-in clients).
 const PAY_QR = { zelle: 'Zelle', paypal: 'PayPal', venmo: 'Venmo' };
 const MAX_QR = 2 * 1024 * 1024;
+const MAX_QUOTE_PDF = 20 * 1024 * 1024;
 // Who a check is written to.
 const CHECK_PAYEE = 'Jonathan Chen';
 // Versions of the Terms and Conditions a client can accept with a quote. Each has a dated copy at
@@ -70,6 +71,10 @@ const SCHEMA = [
      id TEXT PRIMARY KEY, code TEXT NOT NULL, number TEXT, name TEXT NOT NULL, email TEXT NOT NULL, address TEXT NOT NULL,
      total_cents INTEGER NOT NULL DEFAULT 0, deposit_cents INTEGER NOT NULL DEFAULT 0, signed_at INTEGER NOT NULL,
      ip TEXT, ua TEXT, job_id TEXT, terms TEXT)`,
+  // Paperwork kept with a job. info = what the invoice and receipts print (line items, sq ft, number, dates) for jobs
+  // that did not come from a website quote. quote_name = a quote PDF the owner attached, at jobs/<id>/quote.pdf.
+  `CREATE TABLE IF NOT EXISTS portal_papers (
+     job_id TEXT PRIMARY KEY, info TEXT, quote_name TEXT, quote_at INTEGER)`,
 ];
 
 const state = { ready: false, key: null };
@@ -146,6 +151,13 @@ async function api(request, env, url) {
     if (p.length === 1 && m === 'POST') return createJob(request, env, owner(me));
     if (p.length === 2 && m === 'PATCH') return updateJob(request, env, owner(me), p[1]);
     if (p.length === 2 && m === 'DELETE') return deleteJob(env, owner(me), p[1]);
+    if (p.length === 3 && p[2] === 'papers' && m === 'GET') return getPapers(env, me, p[1]);
+    if (p.length === 3 && p[2] === 'papers' && m === 'PUT') return savePapers(request, env, owner(me), p[1]);
+    if (p.length === 4 && p[2] === 'papers' && p[3] === 'quote') {
+      if (m === 'GET') return getQuotePdf(env, me, p[1]);
+      if (m === 'PUT') return putQuotePdf(request, env, owner(me), p[1], url);
+      if (m === 'DELETE') return deleteQuotePdf(env, owner(me), p[1]);
+    }
     if (p.length === 3 && m === 'POST') {
       if (p[2] === 'paid') return markPaid(request, env, owner(me), p[1]);
       if (p[2] === 'payments') return addPayment(request, env, owner(me), p[1]);
@@ -363,17 +375,19 @@ async function listJobs(env, me) {
   const downloads = me.owner
     ? (await env.DB.prepare(`SELECT * FROM downloads WHERE role = 'client' AND at IS NOT NULL ORDER BY at DESC`).all()).results
     : [];
-  const payments = me.owner ? (await env.DB.prepare(`SELECT * FROM payments ORDER BY at`).all()).results : [];
-  // For a client: which of their jobs have any payment recorded (deposit paid), and the deposit amount from their accepted quote.
-  const clientPaid = me.owner ? [] : (await env.DB.prepare(
-    `SELECT DISTINCT p.job_id FROM payments p JOIN jobs j ON j.id = p.job_id WHERE j.client_email = ?`).bind(me.email).all()).results;
-  const clientDeposits = me.owner ? [] : (await env.DB.prepare(
-    `SELECT job_id, deposit_cents FROM signed_quotes WHERE email = ? AND job_id IS NOT NULL`).bind(me.email).all()).results;
+  // A client gets only the payments of their own jobs (for "Deposit paid" and the receipts).
+  const payments = me.owner ? (await env.DB.prepare(`SELECT * FROM payments ORDER BY at, final`).all()).results
+    : (await env.DB.prepare(
+        `SELECT p.* FROM payments p JOIN jobs j ON j.id = p.job_id WHERE j.client_email = ? ORDER BY p.at, p.final`).bind(me.email).all()).results;
+  // For a client: the accepted quotes their jobs came from.
+  const clientQuotes = me.owner ? [] : (await env.DB.prepare(
+    `SELECT s.id, s.job_id, s.deposit_cents FROM signed_quotes s JOIN jobs j ON j.id = s.job_id WHERE j.client_email = ?`).bind(me.email).all()).results;
+  const quotePdfs = (await env.DB.prepare(`SELECT job_id, quote_at FROM portal_papers WHERE quote_name IS NOT NULL`).all()).results;
   const signed = me.owner
     ? (await env.DB.prepare(`SELECT * FROM signed_quotes ORDER BY signed_at DESC`).all()).results
     : (await env.DB.prepare(`SELECT * FROM signed_quotes WHERE email = ? AND job_id IS NULL ORDER BY signed_at DESC`).bind(me.email).all()).results;
   const keys = {};
-  for (const s of signed) keys[s.id] = await signedKey(s.id);
+  for (const s of signed.concat(clientQuotes)) keys[s.id] = await signedKey(s.id);
   return json({
     email: me.email,
     owner: me.owner,
@@ -400,9 +414,17 @@ async function listJobs(env, me) {
           id: f.id, name: f.name, kind: f.kind, size: f.size, pages: f.pages, locked: !j.paid,
         })),
       };
+      // The buttons for this job's paperwork: the quote (a website quote, or a PDF the owner attached), the invoice, one receipt per payment.
+      const own = (me.owner ? signed : clientQuotes).find((s) => s.job_id === j.id);
+      const pdf = quotePdfs.find((x) => x.job_id === j.id);
+      out.papers = {
+        quote: own ? '/api/quotes/signed/' + own.id + '/open?k=' + keys[own.id] : pdf ? '/portal/paper/?job=' + encodeURIComponent(j.id) + '&doc=quote' : '',
+        attached: !!pdf && !own,
+        receipts: payments.filter((x) => x.job_id === j.id).map((x) => ({ cents: x.cents, at: x.at })),
+      };
       if (!me.owner) {
-        out.depositPaid = !!j.paid || clientPaid.some((x) => x.job_id === j.id);
-        const dq = clientDeposits.find((x) => x.job_id === j.id);
+        out.depositPaid = !!j.paid || out.papers.receipts.length > 0;
+        const dq = own;
         out.depositCents = dq ? dq.deposit_cents : 0;
       }
       if (me.owner) {
@@ -526,6 +548,7 @@ async function deleteJob(env, me, id) {
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM files WHERE job_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM payments WHERE job_id = ?`).bind(id),
+    env.DB.prepare(`DELETE FROM portal_papers WHERE job_id = ?`).bind(id),
     env.DB.prepare(`UPDATE signed_quotes SET job_id = NULL WHERE job_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM jobs WHERE id = ?`).bind(id),
   ]);
@@ -633,6 +656,103 @@ async function notifyClient(env, me, id, url) {
     throw new HttpError(502, 'The email could not be sent.');
   }
   await env.DB.prepare(`UPDATE jobs SET notified_at = ? WHERE id = ?`).bind(Date.now(), id).run();
+  return json({ ok: true });
+}
+
+// ---------------------------------------------------------------- paperwork: quote, invoice, receipts
+
+const PAPER_TEXT = { number: 40, type: 40, company: 120, phone: 40, billing: 300, invoiceDate: 10, dueDate: 10 };
+
+// Only the fields an invoice prints. Anything else handed in (such as private notes) is dropped.
+function paperInfo(b) {
+  const out = {};
+  for (const k in PAPER_TEXT) out[k] = String(b[k] == null ? '' : b[k]).trim().slice(0, PAPER_TEXT[k]);
+  for (const k of ['lot', 'building', 'garage']) {
+    const n = Number(b[k]);
+    out[k] = b[k] === '' || b[k] == null || !Number.isFinite(n) || n < 0 ? '' : n;
+  }
+  for (const k of ['invoiceDate', 'dueDate']) if (!/^\d{4}-\d\d-\d\d$/.test(out[k])) out[k] = '';
+  out.rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 60).map((r) => {
+    const row = {};
+    for (const k of ['desc', 'base', 'rate', 'qty', 'extra']) row[k] = String(r[k] == null ? '' : r[k]).trim().slice(0, 120);
+    const n = Number(r.amount);
+    row.amount = r.amount === '' || r.amount == null || !Number.isFinite(n) ? null : Math.round(n * 100) / 100;
+    return row;
+  }).filter((r) => r.desc || r.amount);
+  return out;
+}
+
+// The same details, taken from an accepted website quote. Discounts are negative rows; the page prints them in the totals box.
+function quoteInfo(s) {
+  const o = unpackQuoteCode(s.code);
+  if (!o) return null;
+  const rows = o.q.rows.slice();
+  if (o.q.discount) rows.push({ desc: 'Discount', amount: -o.q.discount });
+  if (o.q.loyal) rows.push({ desc: 'Returning customer discount', amount: -o.q.loyal });
+  if (o.q.minAdd) rows.push({ desc: 'Job minimum', amount: o.q.minAdd });
+  return paperInfo({
+    number: s.number, type: { res: 'Residential', com: 'Commercial', ind: 'Industrial' }[o.d.type] || '', company: o.d.company, phone: o.d.phone,
+    lot: o.d.lot, building: o.d.building, garage: o.d.garage, rows,
+  });
+}
+
+async function paperJob(env, me, id) {
+  const job = await getJob(env, id);
+  // Same answer as for a job that does not exist.
+  if (!me.owner && job.client_email !== me.email) throw new HttpError(404, 'Job not found.');
+  return job;
+}
+
+// Everything the invoice and receipt pages need for one job.
+async function getPapers(env, me, id) {
+  const job = await paperJob(env, me, id);
+  const pays = (await env.DB.prepare(`SELECT * FROM payments WHERE job_id = ? ORDER BY at, final`).bind(id).all()).results;
+  const saved = await env.DB.prepare(`SELECT * FROM portal_papers WHERE job_id = ?`).bind(id).first();
+  const quote = await env.DB.prepare(`SELECT code, number FROM signed_quotes WHERE job_id = ?`).bind(id).first();
+  const paid = pays.reduce((n, x) => n + x.cents, 0);
+  const owed = job.paid ? 0 : job.amount_cents;
+  return json({
+    owner: me.owner, address: job.address, clientName: job.client_name, clientEmail: job.client_email, createdAt: job.created_at,
+    totalCents: paid + owed, paidCents: paid, owedCents: owed,
+    payments: pays.map((x) => ({ cents: x.cents, method: x.method, at: x.at })),
+    info: (saved && saved.info ? JSON.parse(saved.info) : null) || (quote && quoteInfo(quote)) || null,
+    quoteName: saved && saved.quote_name || '',
+    payNote: (await env.DB.prepare(`SELECT value FROM settings WHERE key = 'pay_note'`).first('value')) || '',
+    checkPayee: CHECK_PAYEE,
+  });
+}
+
+async function savePapers(request, env, me, id) {
+  await getJob(env, id);
+  const info = JSON.stringify(paperInfo(await body(request)));
+  await env.DB.prepare(`INSERT INTO portal_papers (job_id, info) VALUES (?, ?) ON CONFLICT(job_id) DO UPDATE SET info = excluded.info`).bind(id, info).run();
+  return json({ ok: true });
+}
+
+async function putQuotePdf(request, env, me, id, url) {
+  await getJob(env, id);
+  uploadSize(request, MAX_QUOTE_PDF);
+  const name = cleanText(String(url.searchParams.get('name') || '').split(/[\\/]/).pop(), 180);
+  if (!/\.pdf$/i.test(name)) throw new HttpError(400, 'Please choose a PDF.');
+  await env.FILES.put(`jobs/${id}/quote.pdf`, request.body, { httpMetadata: { contentType: 'application/pdf' } });
+  await env.DB.prepare(
+    `INSERT INTO portal_papers (job_id, quote_name, quote_at) VALUES (?, ?, ?)
+     ON CONFLICT(job_id) DO UPDATE SET quote_name = excluded.quote_name, quote_at = excluded.quote_at`).bind(id, name, Date.now()).run();
+  return json({ ok: true });
+}
+
+async function getQuotePdf(env, me, id) {
+  await paperJob(env, me, id);
+  const name = await env.DB.prepare(`SELECT quote_name FROM portal_papers WHERE job_id = ?`).bind(id).first('quote_name');
+  const obj = name && await env.FILES.get(`jobs/${id}/quote.pdf`);
+  if (!obj) throw new HttpError(404, 'There is no quote for this job here.');
+  return new Response(obj.body, { headers: { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+}
+
+async function deleteQuotePdf(env, me, id) {
+  await getJob(env, id);
+  await env.FILES.delete(`jobs/${id}/quote.pdf`);
+  await env.DB.prepare(`UPDATE portal_papers SET quote_name = NULL, quote_at = NULL WHERE job_id = ?`).bind(id).run();
   return json({ ok: true });
 }
 
