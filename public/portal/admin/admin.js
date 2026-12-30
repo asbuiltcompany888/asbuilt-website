@@ -205,6 +205,7 @@
     });
 
     var body = [el('div', { class: 'sub', text: j.clientName + ' · ' + j.clientEmail + ' · added ' + day(j.createdAt) }),
+      P.paperwork(j),
       el('h3', { text: 'Payments' }),
       j.payments.length ? pays : el('p', { class: 'lead', text: 'No payments recorded yet.' })];
     if (!j.paid) {
@@ -304,6 +305,14 @@
     var picker = el('input', { type: 'file', multiple: true, class: 'hide', accept: '.pdf,.dwg,.dxf,.zip,.rvt,.skp,.e57,.rcp,.rcs,.3dm,.obj,.jpg,.png' });
     picker.addEventListener('change', function () { upload(j, [].slice.call(picker.files), msg); picker.value = ''; });
 
+    var quotePick = el('input', { type: 'file', class: 'hide', accept: '.pdf,application/pdf', 'aria-label': 'Quote PDF', onchange: function () {
+      var f = quotePick.files[0];
+      quotePick.value = '';
+      if (!f) return;
+      P.say(msg, 'Uploading the quote…');
+      P.api('PUT', 'jobs/' + id + '/papers/quote?name=' + encodeURIComponent(f.name), f).then(load).catch(function (e) { P.say(msg, e.message, 'err'); });
+    } });
+
     var list = el('ul', { class: 'files' });
     j.files.forEach(function (f) {
       list.appendChild(el('li', {}, [
@@ -357,7 +366,15 @@
               act('Unlocking…', function () { return P.api('POST', 'jobs/' + id + '/paid', { paid: true, method: method.value }); })(ev);
             } }),
           ]),
-      j.signedSheet ? el('p', { style: 'margin:12px 0 0' }, [el('a', { class: 'btn ghost small', href: j.signedSheet, target: '_blank', rel: 'noopener', text: 'Open accepted quote' })]) : el('span', {}),
+      P.paperwork(j),
+      // A job made from a website quote already has its quote. For the others, the owner can attach the quote PDF.
+      j.papers.quote && !j.papers.attached ? null : el('div', { class: 'row', style: 'margin-top:10px' }, [quotePick,
+        el('button', { class: 'btn ghost small', type: 'button', text: j.papers.attached ? 'Replace quote PDF' : 'Attach quote PDF', onclick: function () { quotePick.click(); } }),
+        j.papers.attached ? el('button', { class: 'btn danger small', type: 'button', text: 'Remove quote PDF', onclick: function (ev) {
+          if (!confirm('Remove the quote PDF from ' + j.address + '?')) return;
+          act('Removing…', function () { return P.api('DELETE', 'jobs/' + id + '/papers/quote'); })(ev);
+        } }) : null,
+      ]),
       el('h3', { text: 'Download record' }),
       downloadRecord(j),
       el('div', { class: 'row', style: 'margin-top:14px' }, [
