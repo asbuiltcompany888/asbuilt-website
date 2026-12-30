@@ -317,10 +317,14 @@
     j.files.forEach(function (f) {
       list.appendChild(el('li', {}, [
         el('div', {}, [el('div', { class: 'fname', text: f.name }),
-          el('div', { class: 'sub', text: P.size(f.size) + (f.kind === 'pdf' ? (f.pages ? ' · preview: ' + f.pages + ' page' + (f.pages === 1 ? '' : 's') : ' · NO PREVIEW YET') : '') })]),
+          el('div', { class: 'sub', text: P.size(f.size) + (f.kind === 'pdf' ? (f.pages ? ' · preview: ' + f.pages + ' page' + (f.pages === 1 ? '' : 's') : ' · NO PREVIEW YET') : '') + (!j.paid && !f.locked ? ' · unlocked for client' : '') })]),
         el('div', { class: 'row' }, [
           el('button', { class: 'btn ghost small', type: 'button', text: 'Download', onclick: function () {
             P.api('POST', 'files/' + encodeURIComponent(f.id) + '/link', {}).then(function (r) { location.href = r.url; }).catch(function (e) { alert(e.message); });
+          } }),
+          j.paid ? null : el('button', { class: 'btn ghost small', type: 'button', text: f.locked ? 'Unlock' : 'Lock', onclick: function (ev) {
+            if (f.locked && !confirm('Unlock ' + f.name + '?\n\n' + j.clientName + ' can download this file before paying the balance.')) return;
+            act(f.locked ? 'Unlocking…' : 'Locking…', function () { return P.api('POST', 'files/' + encodeURIComponent(f.id) + '/unlock', { unlocked: f.locked }); })(ev);
           } }),
           el('button', { class: 'btn danger small', type: 'button', text: 'Remove', onclick: function (ev) {
             if (!confirm('Remove ' + f.name + ' from this job?')) return;
