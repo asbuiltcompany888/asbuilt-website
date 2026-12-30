@@ -44,7 +44,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS jobs_email ON jobs (client_email)`,
   `CREATE TABLE IF NOT EXISTS files (
      id TEXT PRIMARY KEY, job_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL,
-     ctype TEXT, pages INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
+     ctype TEXT, pages INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, unlocked INTEGER NOT NULL DEFAULT 0)`,
   `CREATE INDEX IF NOT EXISTS files_job ON files (job_id)`,
   `CREATE TABLE IF NOT EXISTS otp (
      email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
@@ -168,6 +168,7 @@ async function api(request, env, url) {
   }
   if (p[0] === 'files') {
     if (p.length === 2 && m === 'DELETE') return deleteFile(env, owner(me), p[1]);
+    if (p.length === 3 && p[2] === 'unlock' && m === 'POST') return unlockFile(request, env, owner(me), p[1]);
     if (p.length === 3 && p[2] === 'link' && m === 'POST') return fileLink(request, env, me, p[1]);
     if (p.length === 4 && p[2] === 'preview' && m === 'PUT') return putPreview(request, env, owner(me), p[1], p[3]);
     if (p.length === 4 && p[2] === 'preview' && m === 'GET') return getPreview(env, me, p[1], p[3]);
@@ -197,6 +198,12 @@ async function ready(env) {
   catch (e) {
     try { await env.DB.prepare(`ALTER TABLE signed_quotes ADD COLUMN terms TEXT`).run(); }
     catch (e2) { await env.DB.prepare(`SELECT terms FROM signed_quotes LIMIT 1`).first(); } // another copy added it first
+  }
+  // files.unlocked = the owner released this one file before the job was paid. Same one-time addition.
+  try { await env.DB.prepare(`SELECT unlocked FROM files LIMIT 1`).first(); }
+  catch (e) {
+    try { await env.DB.prepare(`ALTER TABLE files ADD COLUMN unlocked INTEGER NOT NULL DEFAULT 0`).run(); }
+    catch (e2) { await env.DB.prepare(`SELECT unlocked FROM files LIMIT 1`).first(); }
   }
   // The key that signs download links and hashes sign-in codes lives only in the private database.
   await env.DB.prepare(`INSERT OR IGNORE INTO settings (key, value) VALUES ('signing_key', ?)`).bind(randomId(32)).run();
@@ -411,7 +418,7 @@ async function listJobs(env, me) {
         id: j.id, address: j.address, clientName: j.client_name, amountCents: j.amount_cents,
         paid: !!j.paid, pending: !!j.pending && !j.paid, paidAt: j.paid_at, createdAt: j.created_at,
         files: files.filter((f) => f.job_id === j.id).map((f) => ({
-          id: f.id, name: f.name, kind: f.kind, size: f.size, pages: f.pages, locked: !j.paid,
+          id: f.id, name: f.name, kind: f.kind, size: f.size, pages: f.pages, locked: !j.paid && !f.unlocked,
         })),
       };
       // The buttons for this job's paperwork: the quote (a website quote, or a PDF the owner attached), the invoice, one receipt per payment.
@@ -563,6 +570,7 @@ async function markPaid(request, env, me, id) {
     await env.DB.batch([
       env.DB.prepare(`UPDATE jobs SET paid = 0, pending = 0, paid_at = NULL, paid_method = NULL WHERE id = ?`).bind(id),
       env.DB.prepare(`DELETE FROM payments WHERE job_id = ? AND final = 1`).bind(id),
+      env.DB.prepare(`UPDATE files SET unlocked = 0 WHERE job_id = ?`).bind(id),
     ]);
   } else if (!job.paid) {
     const how = cleanText(b.method, 30) || 'manual';
@@ -974,11 +982,20 @@ async function deleteFile(env, me, id) {
   return json({ ok: true });
 }
 
-// Step 1 of a download: signed in + allowed + paid -> a link that works for 5 minutes.
+// The owner releases (or locks again) one file of a job that is not paid yet. No email goes out.
+async function unlockFile(request, env, me, id) {
+  await getFile(env, id);
+  const b = await body(request);
+  if (typeof b.unlocked !== 'boolean') throw new HttpError(400, 'Say whether to unlock or lock the file.');
+  await env.DB.prepare(`UPDATE files SET unlocked = ? WHERE id = ?`).bind(b.unlocked ? 1 : 0, id).run();
+  return json({ ok: true, unlocked: b.unlocked });
+}
+
+// Step 1 of a download: signed in + allowed + paid (or this file unlocked) -> a link that works for 5 minutes.
 async function fileLink(request, env, me, id) {
   const f = await getFile(env, id);
   mayView(me, f);
-  if (!me.owner && !f.paid) throw new HttpError(402, 'This file unlocks after payment.');
+  if (!me.owner && !f.paid && !f.unlocked) throw new HttpError(402, 'This file unlocks after payment.');
   const now = Date.now();
   const logId = randomId(9);
   await env.DB.prepare(
@@ -1001,7 +1018,7 @@ async function download(request, env, token) {
   if (!safeEqual(parts[4], await hmacHex(state.key, payload))) throw gone;
   if (!/^\d+$/.test(parts[1]) || Number(parts[1]) * 1000 < Date.now()) throw gone;
   const f = await getFile(env, parts[0]);
-  if (parts[2] !== 'o' && !f.paid) throw gone;
+  if (parts[2] !== 'o' && !f.paid && !f.unlocked) throw gone;
   const obj = await env.FILES.get(`jobs/${f.job_id}/${f.id}/original`);
   if (!obj) throw new HttpError(404, 'File not found.');
   // Record that the file was really sent: first time and address are kept, later uses only count up.
