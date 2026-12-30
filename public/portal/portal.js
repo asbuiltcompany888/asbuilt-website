@@ -117,6 +117,8 @@
     });
     card.appendChild(list);
 
+    card.appendChild(P.paperwork(j));
+
     // The balance is asked for only once the drawings are posted. Before that, only an unpaid deposit is shown.
     if (!j.paid && (j.files.length || j.pending)) card.appendChild(payBox(j, d));
     else if (!j.paid && !j.depositPaid) card.appendChild(depositBox(j, d));

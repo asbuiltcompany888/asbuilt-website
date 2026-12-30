@@ -75,9 +75,21 @@ var Portal = (function () {
     });
   }
 
+  // The paperwork buttons for one job, the same for the owner and the client: quote, invoice, one receipt per payment.
+  function paperwork(j) {
+    var p = j.papers || { quote: '', receipts: [] }, base = '/portal/paper/?job=' + encodeURIComponent(j.id) + '&doc=';
+    function link(text, href) { return el('a', { class: 'btn ghost small', href: href, target: '_blank', rel: 'noopener', text: text }); }
+    var row = [p.quote ? link('Quote', p.quote) : null, link('Invoice', base + 'invoice')];
+    p.receipts.forEach(function (r, i) {
+      row.push(link((p.receipts.length > 1 ? 'Receipt ' + (i + 1) : 'Receipt') + ' · ' + money(r.cents), base + 'receipt&n=' + (i + 1)));
+    });
+    return el('div', {}, [el('h3', { text: 'Paperwork' }), el('div', { class: 'row' }, row),
+      p.receipts.length ? null : el('p', { class: 'sub', style: 'margin:8px 0 0', text: 'A receipt appears here after the first payment.' })]);
+  }
+
   function signOut() {
     api('POST', 'auth/logout', {}).catch(function () {}).then(function () { location.reload(); });
   }
 
-  return { api: api, $: $, el: el, money: money, size: size, say: say, signIn: signIn, signOut: signOut };
+  return { api: api, $: $, el: el, money: money, size: size, say: say, signIn: signIn, signOut: signOut, paperwork: paperwork };
 })();
