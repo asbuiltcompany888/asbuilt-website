@@ -3,71 +3,69 @@ import BlogLayout from '../../layouts/BlogLayout.astro';
 ---
 <BlogLayout
   title="Point Cloud File Formats Explained: E57 vs RCP vs LAS vs PTS"
-  description="E57, RCP, RCS, LAS, LAZ, PTS: what each point cloud file format is, which software opens it, and which ones to ask for when you order a 3D laser scan."
+  description="What E57, RCP, RCS, LAS, LAZ, and PTS files are, which programs open them, and which ones to ask for when you order a 3D scan."
   category="Guide"
-  readTime="6 min"
+  readTime="5 min"
   datePublished="2026-11-11"
+  dateModified="2026-12-30"
   related={[
     { href: '/resources/scan-to-bim-workflow/', label: 'Scan-to-BIM: How a Point Cloud Becomes a Revit Model' },
     { href: '/resources/as-built-request-checklist/', label: 'As-Built Drawing Request Checklist' },
     { href: '/services/3d-laser-scanning/', label: '3D laser scanning services' },
   ]}
 >
-  <p>When a 3D laser scan is finished, the thing you actually receive is a file. Which file matters more than most people expect. Ask for the wrong format and your architect cannot open it, your Revit model will not link it, or you end up locked into one vendor's software for the life of the building.</p>
+  <p>A point cloud is the raw result of a 3D scan: millions of dots, each with a position in space and often a color. The same cloud can be saved in several file types. Which one you want depends on who has to open it.</p>
 
-  <p>This guide covers the formats you will see on a scanning quote, what each one is for, and the short list worth insisting on.</p>
+  <figure style="margin:2.2rem 0;"><div style="border:1px solid var(--color-border);border-radius:8px;overflow:hidden;background:#0A1F3D;"><svg viewBox="0 0 600 430" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;" role="img" aria-label="Which point cloud file goes to the archive, the design team and civil or GIS work" font-family="Inter,system-ui,Arial,sans-serif"><rect width="600" height="430" fill="#0A1F3D"/><path d="M20 0V430M40 0V430M60 0V430M80 0V430M100 0V430M120 0V430M140 0V430M160 0V430M180 0V430M200 0V430M220 0V430M240 0V430M260 0V430M280 0V430M300 0V430M320 0V430M340 0V430M360 0V430M380 0V430M400 0V430M420 0V430M440 0V430M460 0V430M480 0V430M500 0V430M520 0V430M540 0V430M560 0V430M580 0V430M0 20H600M0 40H600M0 60H600M0 80H600M0 100H600M0 120H600M0 140H600M0 160H600M0 180H600M0 200H600M0 220H600M0 240H600M0 260H600M0 280H600M0 300H600M0 320H600M0 340H600M0 360H600M0 380H600M0 400H600M0 420H600" stroke="#38BDF8" stroke-opacity=".06" fill="none"/><rect x="190" y="20" width="220" height="62" fill="#0C2549" stroke="#FFFFFF" stroke-width="2" rx="6"/><text x="300" y="47" font-size="19" fill="#FFFFFF" text-anchor="middle" font-weight="600">Finished scan</text><text x="300" y="69" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="500">lined up, one cloud</text><path d="M300 82L300 115.7" stroke="#A9BBD6" stroke-width="2.4" fill="none"/><path d="M300 122L296.1 113.9L303.9 113.9Z" fill="#A9BBD6" stroke="#A9BBD6" stroke-width="0.5" stroke-linejoin="round"/><path d="M100 102L500 102" stroke="#A9BBD6" stroke-width="2" fill="none"/><path d="M100 102L100 115.7" stroke="#A9BBD6" stroke-width="2.4" fill="none"/><path d="M100 122L96.1 113.9L103.9 113.9Z" fill="#A9BBD6" stroke="#A9BBD6" stroke-width="0.5" stroke-linejoin="round"/><path d="M500 102L500 115.7" stroke="#A9BBD6" stroke-width="2.4" fill="none"/><path d="M500 122L496.1 113.9L503.9 113.9Z" fill="#A9BBD6" stroke="#A9BBD6" stroke-width="0.5" stroke-linejoin="round"/><rect x="12" y="124" width="180" height="62" fill="#0C2549" stroke="#34D399" stroke-width="2" rx="6"/><text x="102" y="151" font-size="19" fill="#34D399" text-anchor="middle" font-weight="600">E57</text><text x="102" y="173" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="500">open standard</text><rect x="210" y="124" width="180" height="62" fill="#0C2549" stroke="#38BDF8" stroke-width="2" rx="6"/><text x="300" y="151" font-size="19" fill="#38BDF8" text-anchor="middle" font-weight="600">RCP + RCS</text><text x="300" y="173" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="500">Autodesk ReCap</text><rect x="408" y="124" width="180" height="62" fill="#0C2549" stroke="#FBB040" stroke-width="2" rx="6"/><text x="498" y="151" font-size="19" fill="#FBB040" text-anchor="middle" font-weight="600">LAS / LAZ</text><text x="498" y="173" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="500">open lidar format</text><path d="M102 186L102 217.7" stroke="#A9BBD6" stroke-width="2.4" fill="none"/><path d="M102 224L98.1 215.9L105.9 215.9Z" fill="#A9BBD6" stroke="#A9BBD6" stroke-width="0.5" stroke-linejoin="round"/><path d="M300 186L300 217.7" stroke="#A9BBD6" stroke-width="2.4" fill="none"/><path d="M300 224L296.1 215.9L303.9 215.9Z" fill="#A9BBD6" stroke="#A9BBD6" stroke-width="0.5" stroke-linejoin="round"/><path d="M498 186L498 217.7" stroke="#A9BBD6" stroke-width="2.4" fill="none"/><path d="M498 224L494.1 215.9L501.9 215.9Z" fill="#A9BBD6" stroke="#A9BBD6" stroke-width="0.5" stroke-linejoin="round"/><rect x="12" y="226" width="180" height="62" fill="#0C2549" stroke="#34D399" stroke-width="2" rx="6"/><text x="102" y="253" font-size="19" fill="#34D399" text-anchor="middle" font-weight="600">Your archive</text><text x="102" y="275" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="500">keep this copy</text><rect x="210" y="226" width="180" height="62" fill="#0C2549" stroke="#38BDF8" stroke-width="2" rx="6"/><text x="300" y="253" font-size="19" fill="#38BDF8" text-anchor="middle" font-weight="600">Design team</text><text x="300" y="275" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="500">Revit, AutoCAD</text><rect x="408" y="226" width="180" height="62" fill="#0C2549" stroke="#FBB040" stroke-width="2" rx="6"/><text x="498" y="253" font-size="19" fill="#FBB040" text-anchor="middle" font-weight="600">Civil, GIS</text><text x="498" y="275" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="500">land and sites</text><rect x="210" y="316" width="180" height="96" fill="#06152B" stroke="#38BDF8" stroke-width="1.2" rx="6"/><text x="300" y="338" font-size="17" fill="#38BDF8" text-anchor="middle" font-weight="600">scan.rcp</text><text x="300" y="360" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="500">floor1.rcs</text><text x="300" y="380" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="500">floor2.rcs</text><text x="300" y="400" font-size="16" fill="#FFFFFF" text-anchor="middle" font-weight="500">roof.rcs</text><text x="404" y="352" font-size="17" fill="#FFFFFF" text-anchor="start" font-weight="500">Send the .rcp</text><text x="404" y="374" font-size="17" fill="#FFFFFF" text-anchor="start" font-weight="500">and every .rcs</text><text x="404" y="396" font-size="17" fill="#FFFFFF" text-anchor="start" font-weight="500">together</text></svg></div><figcaption style="text-align:center;color:var(--color-muted);font-size:0.85rem;margin-top:0.6rem;">One scan can be saved in several formats. Pick by who will open it.</figcaption></figure>
 
-  <h2>The quick answer</h2>
+  <h2>The formats</h2>
 
   <table>
     <thead>
-      <tr><th>Format</th><th>What it is</th><th>Use it for</th></tr>
+      <tr><th>File</th><th>What it is</th><th>Opens in</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>.e57</code></td><td>Open, vendor-neutral standard (ASTM E2807)</td><td>Archiving, and moving data between any software</td></tr>
-      <tr><td><code>.rcp</code> / <code>.rcs</code></td><td>Autodesk ReCap project and scan files</td><td>Linking into Revit, AutoCAD, and Navisworks</td></tr>
-      <tr><td><code>.las</code> / <code>.laz</code></td><td>Open lidar format from ASPRS; LAZ is the compressed version</td><td>Site, civil, GIS, and aerial data</td></tr>
-      <tr><td><code>.pts</code> / <code>.ptx</code></td><td>Plain-text point lists</td><td>Compatibility with older or niche tools</td></tr>
-      <tr><td><code>.ply</code> / <code>.obj</code></td><td>Mesh and visualization formats</td><td>Rendering, 3D printing, game engines</td></tr>
+      <tr><td>E57</td><td>An open standard for 3D scans, <a href="https://store.astm.org/e2807-11r19e01.html" rel="noopener">ASTM E2807</a></td><td>Most scan programs, including Autodesk ReCap</td></tr>
+      <tr><td>RCP and RCS</td><td>Autodesk&rsquo;s own scan files</td><td>ReCap, Revit, AutoCAD</td></tr>
+      <tr><td>LAS</td><td>An open format for lidar, <a href="https://www.loc.gov/preservation/digital/formats/fdd/fdd000418.shtml" rel="noopener">kept by ASPRS</a>, a mapping society</td><td>Mapping, civil, and survey programs</td></tr>
+      <tr><td>LAZ</td><td>LAS made smaller with nothing lost</td><td>Many of the same programs</td></tr>
+      <tr><td>PTS, PTX, XYZ</td><td>Plain lists of points</td><td>Many programs, slowly</td></tr>
     </tbody>
   </table>
 
-  <h2>E57: the one to always keep</h2>
+  <h2>Which one to ask for</h2>
 
-  <p>E57 is an open standard published by ASTM. It stores the points, their color and intensity, the scanner positions, and panoramic imagery in one compact file, and nearly every point cloud program can read it. That makes it the right format for the long-term record of a building.</p>
+  <p><strong>For an architect using Revit or AutoCAD:</strong> RCP with its RCS files.</p>
 
-  <p>The practical reason to care: software changes. A firm that works in Autodesk today may be in a different platform in five years, and a proprietary scan file may not come along. An E57 will. If you take one thing from this article, ask for the registered E57 on every scan, even if you never plan to open it yourself.</p>
+  <p><strong>For your own records:</strong> E57. It does not belong to one software company, so it is the safest choice for opening the scan years from now.</p>
 
-  <h2>RCP and RCS: what Revit and AutoCAD actually want</h2>
+  <p><strong>For a civil engineer or land surveyor:</strong> ask them. LAS or LAZ is common.</p>
 
-  <p>Autodesk products do not link an E57 directly. They use ReCap files. An <code>.rcs</code> file is a single indexed scan, and an <code>.rcp</code> file is the project that points to a set of RCS files and holds them together in one coordinate system. When your architect says "send me the point cloud for Revit," this is the format they mean.</p>
+  <p><strong>If you only need floor plans:</strong> none of these. A PDF and a DWG are enough.</p>
 
-  <p>Two things trip people up. First, the RCP file is small and useless without the folder of RCS files that sits next to it, so always send the whole folder. Second, ReCap files are not always backward compatible, so tell your provider which Autodesk version the design team is on.</p>
+  <h2>How RCP and RCS work together</h2>
 
-  <h2>LAS and LAZ: site and survey work</h2>
+  <p>An RCS file holds the points. An RCP file is a small project file that points to one or more RCS files. <a href="https://help.autodesk.com/cloudhelp/2027/ENU/Revit-Model/files/GUID-B89AD692-C705-458F-A638-EE7DD83D694C.htm" rel="noopener">Autodesk&rsquo;s help page</a> describes how Revit links them.</p>
 
-  <p>LAS was created for airborne lidar and is the standard in surveying, civil engineering, and GIS. LAZ is the same data losslessly compressed, often to a fraction of the size. If your scan covers a site, topography, or drone-captured exteriors, or if the data is headed to a civil engineer, LAS or LAZ is usually the right handoff.</p>
+  <p>The usual mistake is sending the RCP alone. It opens with nothing in it. Zip the whole folder and send that.</p>
 
-  <h2>PTS and PTX: the plain-text fallback</h2>
+  <h2>Turning one into another</h2>
 
-  <p>These are text files with one point per line: position, intensity, and color. They open almost anywhere, which is their only real advantage. They are also enormous and slow to load. Ask for them only when a specific tool in your workflow requires it.</p>
+  <p>ReCap <a href="https://help.autodesk.com/cloudhelp/ENU/Reality-Capture/files/Getting_Started/supported_file_formats.html" rel="noopener">reads E57, LAS, PTS, and many scanner files</a> and turns them into RCP and RCS. It can also export E57 and PTS. LAZ is not on its import list, so unzip LAZ to LAS first.</p>
 
-  <div class="callout">
-    <div class="callout-title">A point cloud is not a mesh</div>
-    <p>PLY and OBJ files are often surfaces built from the cloud, not the measured points themselves. They look great in a rendering, but a mesh is an interpretation of the data. For design and construction, measure from the point cloud.</p>
-  </div>
+  <h2>Before you accept the files</h2>
 
-  <h2>What to ask for on your next scan</h2>
+  <ol>
+    <li>Open them, or have your architect open them, while the provider is still on the job.</li>
+    <li>Check that all the scans are lined up into one cloud. A wall that shows up twice means they are not.</li>
+    <li>Measure one door and compare it with the real one.</li>
+    <li>Ask what units the file uses. A cloud in meters opened as feet is a common mix-up.</li>
+    <li>Copy the files somewhere safe. Clouds are large, often several gigabytes, so agree on how they will be sent.</li>
+  </ol>
 
-  <p><strong>The registered E57.</strong> This is your archive copy and your insurance against software changes.</p>
+  <h2>A point cloud is not a drawing</h2>
 
-  <p><strong>The working format your team uses today.</strong> For most architects and contractors that is an RCP with its RCS files, in a stated Autodesk version.</p>
+  <p>It has no walls or doors, only dots where the laser hit something. Someone still has to draw the plan or <a href="/resources/scan-to-bim-workflow/">build the model</a>.</p>
 
-  <p><strong>One unified, registered cloud.</strong> Individual unregistered scans are raw material, not a deliverable. Ask for the cloud registered into a single coordinate system, with the registration report if accuracy matters for your project.</p>
-
-  <p><strong>A sensible file size.</strong> A full-density cloud of a large building can run to tens of gigabytes. A good provider will deliver a decimated working copy that performs well in Revit alongside the full-density archive.</p>
-
-  <h2>The short version</h2>
-
-  <p>Keep an E57 for the record, work from RCP inside Autodesk software, use LAS or LAZ for site and civil data, and treat text formats as a last resort. Put the formats and software versions in the scope before the scan, not after. Our <a href="/resources/as-built-request-checklist/">request checklist</a> covers the rest of what to specify, and our as-built packages include the registered E57 alongside whatever format your team works in.</p>
+  <p>We charge for point cloud files separately from drawings, so mention it when you ask for a quote.</p>
 </BlogLayout>

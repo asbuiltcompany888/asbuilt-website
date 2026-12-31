@@ -3,155 +3,64 @@ import BlogLayout from '../../layouts/BlogLayout.astro';
 ---
 <BlogLayout
   title="As-Built Drawing Request Checklist"
-  description="A scope-tight checklist for clients requesting as-built drawings. What to send so quotes are accurate, comparable, and not wildly off."
+  description="What to send when you ask for an as-built quote, with a filled-in example, so the prices you get back cover the same work."
   category="Template"
   readTime="5 min"
+  dateModified="2026-12-30"
+  related={[
+    { href: '/resources/ultimate-guide-as-built-drawings/', label: 'The Ultimate Guide to As-Built Drawings' },
+    { href: '/resources/cost-of-3d-laser-scanning/', label: 'How Much Does 3D Laser Scanning Cost?' },
+    { href: '/resources/how-to-prepare-for-a-3d-laser-scan/', label: 'How to Prepare Your Building for a 3D Laser Scan' },
+  ]}
 >
-  <p>About a third of the requests for proposal we receive can't be quoted accurately because they're missing critical information. The other two-thirds get a quote that's a guess. That's the buyer's problem, not the vendor's, vendors will quote what they're asked to quote, and the cheapest of those is rarely the right answer.</p>
+  <p>Two quotes for &ldquo;as-builts&rdquo; can be hundreds of dollars apart because one covers a floor plan and the other covers a floor plan, elevations, and a roof plan. Sending the same short list to everyone fixes that.</p>
 
-  <figure style="margin:2.2rem 0;"><div style="border:1px solid var(--color-border);border-radius:8px;overflow:hidden;background:#0A1F3D;"><svg viewBox="0 0 800 300" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;" role="img" aria-label="What to send with your request"><rect width="800" height="300" fill="#0A1F3D"/><path d="M20 0V300M40 0V300M60 0V300M80 0V300M120 0V300M140 0V300M160 0V300M180 0V300M220 0V300M240 0V300M260 0V300M280 0V300M320 0V300M340 0V300M360 0V300M380 0V300M420 0V300M440 0V300M460 0V300M480 0V300M520 0V300M540 0V300M560 0V300M580 0V300M620 0V300M640 0V300M660 0V300M680 0V300M720 0V300M740 0V300M760 0V300M780 0V300M0 20H800M0 40H800M0 60H800M0 80H800M0 120H800M0 140H800M0 160H800M0 180H800M0 220H800M0 240H800M0 260H800M0 280H800" fill="none" stroke="#0e2848" stroke-width="1"/><path d="M100 0V300M200 0V300M300 0V300M400 0V300M500 0V300M600 0V300M700 0V300M0 100H800M0 200H800" fill="none" stroke="#143259" stroke-width="1"/><defs><radialGradient id="abg5" cx="50%" cy="42%" r="65%"><stop offset="0" stop-color="#1c4f96" stop-opacity="0.55"/><stop offset="1" stop-color="#0A1F3D" stop-opacity="0"/></radialGradient></defs><rect width="800" height="300" fill="url(#abg5)"/><rect x="291" y="30" width="230" height="262" rx="10" fill="#061629" opacity="0.5"/><rect x="285" y="22" width="230" height="262" rx="10" fill="#16386a" stroke="#4F95FF" stroke-width="1.6"/><rect x="297" y="40" width="206" height="232" rx="4" fill="#E8F0FA"/><rect x="366" y="14" width="68" height="22" rx="6" fill="#9CA8B8" stroke="#6b7a8f" stroke-width="1"/><circle cx="400" cy="24" r="4" fill="#16386a"/><text x="400" y="66" text-anchor="middle" font-family="monospace" font-size="10" fill="#0A1F3D" font-weight="bold" letter-spacing="1.2">AS-BUILT REQUEST</text><line x1="311" y1="74" x2="489" y2="74" fill="none" stroke="#9CA8B8" stroke-width="0.8"/><rect x="311" y="88" width="13" height="13" rx="3" fill="#fff" stroke="#2C7FF5" stroke-width="1.3"/><path d="M313.5 94.5l3.3 3.3l6.6 -7.6" fill="none" stroke="#2C7FF5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="333" y="98.5" text-anchor="start" font-family="monospace" font-size="8.6" fill="#0A1F3D" font-weight="normal" letter-spacing="0.1">Project address</text><rect x="311" y="114" width="13" height="13" rx="3" fill="#fff" stroke="#2C7FF5" stroke-width="1.3"/><path d="M313.5 120.5l3.3 3.3l6.6 -7.6" fill="none" stroke="#2C7FF5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="333" y="124.5" text-anchor="start" font-family="monospace" font-size="8.6" fill="#0A1F3D" font-weight="normal" letter-spacing="0.1">Building type + sq. ft.</text><rect x="311" y="140" width="13" height="13" rx="3" fill="#fff" stroke="#2C7FF5" stroke-width="1.3"/><path d="M313.5 146.5l3.3 3.3l6.6 -7.6" fill="none" stroke="#2C7FF5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="333" y="150.5" text-anchor="start" font-family="monospace" font-size="8.6" fill="#0A1F3D" font-weight="normal" letter-spacing="0.1">Scope: inside, outside, roof</text><rect x="311" y="166" width="13" height="13" rx="3" fill="#fff" stroke="#2C7FF5" stroke-width="1.3"/><path d="M313.5 172.5l3.3 3.3l6.6 -7.6" fill="none" stroke="#2C7FF5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="333" y="176.5" text-anchor="start" font-family="monospace" font-size="8.6" fill="#0A1F3D" font-weight="normal" letter-spacing="0.1">Drawings: plans, RCP, elevations</text><rect x="311" y="192" width="13" height="13" rx="3" fill="#fff" stroke="#2C7FF5" stroke-width="1.3"/><path d="M313.5 198.5l3.3 3.3l6.6 -7.6" fill="none" stroke="#2C7FF5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="333" y="202.5" text-anchor="start" font-family="monospace" font-size="8.6" fill="#0A1F3D" font-weight="normal" letter-spacing="0.1">Formats: DWG, PDF, RVT</text><rect x="311" y="218" width="13" height="13" rx="3" fill="#fff" stroke="#2C7FF5" stroke-width="1.3"/><path d="M313.5 224.5l3.3 3.3l6.6 -7.6" fill="none" stroke="#2C7FF5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="333" y="228.5" text-anchor="start" font-family="monospace" font-size="8.6" fill="#0A1F3D" font-weight="normal" letter-spacing="0.1">Accuracy: LOA 20 / 30 / 40</text><rect x="311" y="244" width="13" height="13" rx="3" fill="#fff" stroke="#2C7FF5" stroke-width="1.3"/><path d="M313.5 250.5l3.3 3.3l6.6 -7.6" fill="none" stroke="#2C7FF5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><text x="333" y="254.5" text-anchor="start" font-family="monospace" font-size="8.6" fill="#0A1F3D" font-weight="normal" letter-spacing="0.1">Access + schedule</text><rect x="70" y="85" width="170" height="130" rx="6" fill="#0c2444" stroke="#2b5a94" stroke-width="1.1"/><g transform="translate(87 100) scale(0.68)"><rect x="0" y="0" width="200" height="130" fill="none" stroke="#E8F0FA" stroke-width="3"/><line x1="110" y1="0" x2="110" y2="130" fill="none" stroke="#E8F0FA" stroke-width="2"/><line x1="110" y1="30" x2="148" y2="30" fill="none" stroke="#E8F0FA" stroke-width="2"/><line x1="110" y1="56" x2="200" y2="56" fill="none" stroke="#E8F0FA" stroke-width="2"/><line x1="148" y1="0" x2="148" y2="56" fill="none" stroke="#E8F0FA" stroke-width="2"/><line x1="110" y1="70" x2="200" y2="70" fill="none" stroke="#E8F0FA" stroke-width="2"/><line x1="190" y1="56" x2="190" y2="70" fill="none" stroke="#E8F0FA" stroke-width="2"/><line x1="140" y1="70" x2="140" y2="130" fill="none" stroke="#E8F0FA" stroke-width="2"/><line x1="110" y1="98" x2="140" y2="98" fill="none" stroke="#E8F0FA" stroke-width="2"/><line x1="168" y1="47" x2="200" y2="47" fill="none" stroke="#E8F0FA" stroke-width="2"/><line x1="168" y1="47" x2="168" y2="56" fill="none" stroke="#E8F0FA" stroke-width="2"/><line x1="110" y1="58" x2="110" y2="68" fill="none" stroke="#0A1F3D" stroke-width="4"/><line x1="104" y1="130" x2="90" y2="130" fill="none" stroke="#0A1F3D" stroke-width="5"/><line x1="104" y1="130" x2="104" y2="116" fill="none" stroke="#38BDF8" stroke-width="0.9"/><path d="M104 116 A14 14 0 0 0 90 130" fill="none" stroke="#38BDF8" stroke-width="0.6" stroke-dasharray="2 1.5" stroke-linejoin="round"/><line x1="110" y1="14" x2="110" y2="26" fill="none" stroke="#0A1F3D" stroke-width="4"/><line x1="110" y1="14" x2="122" y2="14" fill="none" stroke="#38BDF8" stroke-width="0.9"/><path d="M122 14 A12 12 0 0 1 110 26" fill="none" stroke="#38BDF8" stroke-width="0.6" stroke-dasharray="2 1.5" stroke-linejoin="round"/><line x1="145" y1="56" x2="134" y2="56" fill="none" stroke="#0A1F3D" stroke-width="4"/><line x1="145" y1="56" x2="145" y2="45" fill="none" stroke="#38BDF8" stroke-width="0.9"/><path d="M145 45 A11 11 0 0 0 134 56" fill="none" stroke="#38BDF8" stroke-width="0.6" stroke-dasharray="2 1.5" stroke-linejoin="round"/><line x1="152" y1="56" x2="164" y2="56" fill="none" stroke="#0A1F3D" stroke-width="4"/><line x1="152" y1="56" x2="152" y2="44" fill="none" stroke="#38BDF8" stroke-width="0.9"/><path d="M152 44 A12 12 0 0 1 164 56" fill="none" stroke="#38BDF8" stroke-width="0.6" stroke-dasharray="2 1.5" stroke-linejoin="round"/><line x1="144" y1="70" x2="156" y2="70" fill="none" stroke="#0A1F3D" stroke-width="4"/><line x1="144" y1="70" x2="144" y2="82" fill="none" stroke="#38BDF8" stroke-width="0.9"/><path d="M144 82 A12 12 0 0 0 156 70" fill="none" stroke="#38BDF8" stroke-width="0.6" stroke-dasharray="2 1.5" stroke-linejoin="round"/><line x1="140" y1="78" x2="140" y2="89" fill="none" stroke="#0A1F3D" stroke-width="4"/><line x1="140" y1="78" x2="129" y2="78" fill="none" stroke="#38BDF8" stroke-width="0.9"/><path d="M129 78 A11 11 0 0 0 140 89" fill="none" stroke="#38BDF8" stroke-width="0.6" stroke-dasharray="2 1.5" stroke-linejoin="round"/><line x1="140" y1="101" x2="140" y2="112" fill="none" stroke="#0A1F3D" stroke-width="4"/><line x1="140" y1="101" x2="129" y2="101" fill="none" stroke="#38BDF8" stroke-width="0.9"/><path d="M129 101 A11 11 0 0 0 140 112" fill="none" stroke="#38BDF8" stroke-width="0.6" stroke-dasharray="2 1.5" stroke-linejoin="round"/><line x1="190" y1="59" x2="190" y2="67" fill="none" stroke="#0A1F3D" stroke-width="2.6"/><line x1="191.2" y1="58.5" x2="191.2" y2="67.5" fill="none" stroke="#38BDF8" stroke-width="0.6"/><line x1="170" y1="47" x2="198" y2="47" fill="none" stroke="#0A1F3D" stroke-width="2.6"/><line x1="170" y1="46" x2="185" y2="46" fill="none" stroke="#38BDF8" stroke-width="0.6"/><line x1="183" y1="48" x2="198" y2="48" fill="none" stroke="#38BDF8" stroke-width="0.6"/><line x1="170" y1="51.5" x2="198" y2="51.5" fill="none" stroke="#38BDF8" stroke-width="0.4" stroke-dasharray="1.5 1.5"/><line x1="113" y1="73" x2="137" y2="73" fill="none" stroke="#38BDF8" stroke-width="0.4" stroke-dasharray="1.5 1.5"/><line x1="113" y1="73" x2="113" y2="95" fill="none" stroke="#38BDF8" stroke-width="0.4" stroke-dasharray="1.5 1.5"/><line x1="12" y1="0" x2="46" y2="0" fill="none" stroke="#0A1F3D" stroke-width="5"/><rect x="12" y="-1.6" width="34" height="3.2" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="12" y1="0" x2="46" y2="0" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="70" y1="0" x2="96" y2="0" fill="none" stroke="#0A1F3D" stroke-width="5"/><rect x="70" y="-1.6" width="26" height="3.2" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="70" y1="0" x2="96" y2="0" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="160" y1="0" x2="186" y2="0" fill="none" stroke="#0A1F3D" stroke-width="5"/><rect x="160" y="-1.6" width="26" height="3.2" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="160" y1="0" x2="186" y2="0" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="0" y1="18" x2="0" y2="42" fill="none" stroke="#0A1F3D" stroke-width="5"/><rect x="-1.6" y="18" width="3.2" height="24" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="0" y1="18" x2="0" y2="42" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="200" y1="12" x2="200" y2="34" fill="none" stroke="#0A1F3D" stroke-width="5"/><rect x="198.4" y="12" width="3.2" height="22" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="200" y1="12" x2="200" y2="34" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="18" y1="130" x2="66" y2="130" fill="none" stroke="#0A1F3D" stroke-width="5"/><rect x="18" y="128.4" width="48" height="3.2" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="18" y1="130" x2="66" y2="130" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="154" y1="130" x2="188" y2="130" fill="none" stroke="#0A1F3D" stroke-width="5"/><rect x="154" y="128.4" width="34" height="3.2" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="154" y1="130" x2="188" y2="130" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="120" y1="130" x2="126" y2="130" fill="none" stroke="#0A1F3D" stroke-width="5"/><rect x="120" y="128.4" width="6" height="3.2" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="120" y1="130" x2="126" y2="130" fill="none" stroke="#38BDF8" stroke-width="0.7"/><line x1="29" y1="-1.6" x2="29" y2="1.6" fill="none" stroke="#38BDF8" stroke-width="0.7"/></g><text x="155" y="204" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#E8F0FA" font-weight="bold" letter-spacing="1">SIZE + SCOPE</text><rect x="560" y="85" width="170" height="130" rx="6" fill="#0c2444" stroke="#2b5a94" stroke-width="1.1"/><path d="M574 104H606L616 114V168H574Z" fill="#0f2a50" stroke="#4F95FF" stroke-width="1.1" stroke-linejoin="round"/><text x="595" y="146" text-anchor="middle" font-family="monospace" font-size="10" fill="#38BDF8" font-weight="bold" letter-spacing="0.4">DWG</text><path d="M624 104H656L666 114V168H624Z" fill="#0f2a50" stroke="#4F95FF" stroke-width="1.1" stroke-linejoin="round"/><text x="645" y="146" text-anchor="middle" font-family="monospace" font-size="10" fill="#38BDF8" font-weight="bold" letter-spacing="0.4">PDF</text><path d="M674 104H706L716 114V168H674Z" fill="#0f2a50" stroke="#4F95FF" stroke-width="1.1" stroke-linejoin="round"/><text x="695" y="146" text-anchor="middle" font-family="monospace" font-size="10" fill="#38BDF8" font-weight="bold" letter-spacing="0.4">RVT</text><text x="645" y="204" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#E8F0FA" font-weight="bold" letter-spacing="1">FILE FORMATS</text><line x1="240" y1="150" x2="285" y2="150" fill="none" stroke="#1f4576" stroke-width="1" stroke-dasharray="3 3"/><line x1="515" y1="150" x2="560" y2="150" fill="none" stroke="#1f4576" stroke-width="1" stroke-dasharray="3 3"/></svg></div><figcaption style="text-align:center;color:var(--color-muted);font-size:0.85rem;margin-top:0.6rem;">Scope, formats and access, so quotes come back comparable.</figcaption></figure>
+  <figure style="margin:2.2rem 0;"><div style="border:1px solid var(--color-border);border-radius:8px;overflow:hidden;background:#0A1F3D;"><svg viewBox="0 0 600 490" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;" role="img" aria-label="Example of a filled in as-built drawing request with nine lines" font-family="Inter,system-ui,Arial,sans-serif"><rect width="600" height="490" fill="#0A1F3D"/><path d="M20 0V490M40 0V490M60 0V490M80 0V490M100 0V490M120 0V490M140 0V490M160 0V490M180 0V490M200 0V490M220 0V490M240 0V490M260 0V490M280 0V490M300 0V490M320 0V490M340 0V490M360 0V490M380 0V490M400 0V490M420 0V490M440 0V490M460 0V490M480 0V490M500 0V490M520 0V490M540 0V490M560 0V490M580 0V490M0 20H600M0 40H600M0 60H600M0 80H600M0 100H600M0 120H600M0 140H600M0 160H600M0 180H600M0 200H600M0 220H600M0 240H600M0 260H600M0 280H600M0 300H600M0 320H600M0 340H600M0 360H600M0 380H600M0 400H600M0 420H600M0 440H600M0 460H600M0 480H600" stroke="#38BDF8" stroke-opacity=".06" fill="none"/><rect x="40" y="20" width="520" height="452" fill="#F5F8FC" rx="6"/><rect x="40" y="20" width="520" height="46" fill="#2C7FF5" rx="6"/><text x="300" y="50" font-size="19" fill="#FFFFFF" text-anchor="middle" font-weight="600">SAMPLE REQUEST</text><circle cx="66" cy="92" r="9" fill="#34D399"/><path d="M61 92L65 96L71 88" fill="none" stroke="#0A1F3D" stroke-width="2.2" stroke-linejoin="round"/><text x="86" y="98" font-size="18" fill="#1D5FC4" text-anchor="start" font-weight="700">Address</text><text x="196" y="98" font-size="18" fill="#0A1F3D" text-anchor="start" font-weight="500">123 Example St, Pasadena, CA</text><path d="M56 111L544 111" stroke="#C9D6E8" stroke-width="1" fill="none"/><circle cx="66" cy="134" r="9" fill="#34D399"/><path d="M61 134L65 138L71 130" fill="none" stroke="#0A1F3D" stroke-width="2.2" stroke-linejoin="round"/><text x="86" y="140" font-size="18" fill="#1D5FC4" text-anchor="start" font-weight="700">Building</text><text x="196" y="140" font-size="18" fill="#0A1F3D" text-anchor="start" font-weight="500">Office, 1 story, 4,800 sq ft</text><path d="M56 153L544 153" stroke="#C9D6E8" stroke-width="1" fill="none"/><circle cx="66" cy="176" r="9" fill="#34D399"/><path d="M61 176L65 180L71 172" fill="none" stroke="#0A1F3D" stroke-width="2.2" stroke-linejoin="round"/><text x="86" y="182" font-size="18" fill="#1D5FC4" text-anchor="start" font-weight="700">Purpose</text><text x="196" y="182" font-size="18" fill="#0A1F3D" text-anchor="start" font-weight="500">Remodel, permit drawings</text><path d="M56 195L544 195" stroke="#C9D6E8" stroke-width="1" fill="none"/><circle cx="66" cy="218" r="9" fill="#34D399"/><path d="M61 218L65 222L71 214" fill="none" stroke="#0A1F3D" stroke-width="2.2" stroke-linejoin="round"/><text x="86" y="224" font-size="18" fill="#1D5FC4" text-anchor="start" font-weight="700">Drawings</text><text x="196" y="224" font-size="18" fill="#0A1F3D" text-anchor="start" font-weight="500">Floor plan, ceiling plan</text><path d="M56 237L544 237" stroke="#C9D6E8" stroke-width="1" fill="none"/><circle cx="66" cy="260" r="9" fill="#34D399"/><path d="M61 260L65 264L71 256" fill="none" stroke="#0A1F3D" stroke-width="2.2" stroke-linejoin="round"/><text x="86" y="266" font-size="18" fill="#1D5FC4" text-anchor="start" font-weight="700">Files</text><text x="196" y="266" font-size="18" fill="#0A1F3D" text-anchor="start" font-weight="500">DWG and PDF</text><path d="M56 279L544 279" stroke="#C9D6E8" stroke-width="1" fill="none"/><circle cx="66" cy="302" r="9" fill="#34D399"/><path d="M61 302L65 306L71 298" fill="none" stroke="#0A1F3D" stroke-width="2.2" stroke-linejoin="round"/><text x="86" y="308" font-size="18" fill="#1D5FC4" text-anchor="start" font-weight="700">Accuracy</text><text x="196" y="308" font-size="18" fill="#0A1F3D" text-anchor="start" font-weight="500">Within 1 inch is fine</text><path d="M56 321L544 321" stroke="#C9D6E8" stroke-width="1" fill="none"/><circle cx="66" cy="344" r="9" fill="#34D399"/><path d="M61 344L65 348L71 340" fill="none" stroke="#0A1F3D" stroke-width="2.2" stroke-linejoin="round"/><text x="86" y="350" font-size="18" fill="#1D5FC4" text-anchor="start" font-weight="700">Access</text><text x="196" y="350" font-size="18" fill="#0A1F3D" text-anchor="start" font-weight="500">Weekdays, manager has keys</text><path d="M56 363L544 363" stroke="#C9D6E8" stroke-width="1" fill="none"/><circle cx="66" cy="386" r="9" fill="#34D399"/><path d="M61 386L65 390L71 382" fill="none" stroke="#0A1F3D" stroke-width="2.2" stroke-linejoin="round"/><text x="86" y="392" font-size="18" fill="#1D5FC4" text-anchor="start" font-weight="700">Needed by</text><text x="196" y="392" font-size="18" fill="#0A1F3D" text-anchor="start" font-weight="500">March 15</text><path d="M56 405L544 405" stroke="#C9D6E8" stroke-width="1" fill="none"/><circle cx="66" cy="428" r="9" fill="#34D399"/><path d="M61 428L65 432L71 424" fill="none" stroke="#0A1F3D" stroke-width="2.2" stroke-linejoin="round"/><text x="86" y="434" font-size="18" fill="#1D5FC4" text-anchor="start" font-weight="700">We have</text><text x="196" y="434" font-size="18" fill="#0A1F3D" text-anchor="start" font-weight="500">1998 plans, PDF</text><path d="M56 447L544 447" stroke="#C9D6E8" stroke-width="1" fill="none"/></svg></div><figcaption style="text-align:center;color:var(--color-muted);font-size:0.85rem;margin-top:0.6rem;">A made-up request with everything a provider needs. Nine short lines are enough.</figcaption></figure>
 
+  <h2>The nine lines</h2>
 
-  <p>This is the checklist we wish every client sent. If you provide the items below, you'll get back quotes that are actually comparable, and you'll cut at least a week of back-and-forth out of the project start.</p>
+  <ol>
+    <li><strong>Address.</strong> Include the suite or unit.</li>
+    <li><strong>Building.</strong> Type, number of floors, and square footage. A rough number is fine, but say that it is rough. Mention garages and separate buildings.</li>
+    <li><strong>Purpose.</strong> Remodel, permit, lease, sale, insurance. This tells the provider what the drawings have to do.</li>
+    <li><strong>Drawings.</strong> Floor plan, site plan, elevations, roof plan, ceiling plan, sections, electrical. If you do not know, ask your architect or look at your city&rsquo;s permit checklist.</li>
+    <li><strong>Files.</strong> PDF to read and print, DWG for a designer. For Revit, give the year of the software.</li>
+    <li><strong>Accuracy.</strong> In inches is fine. If a contract gives an LOA level, copy it exactly.</li>
+    <li><strong>Access.</strong> When the building is open, who has the keys, and any rooms that need an escort.</li>
+    <li><strong>Needed by.</strong> The real date, and what it is tied to.</li>
+    <li><strong>What you have.</strong> Old plans, even bad ones, help plan the visit.</li>
+  </ol>
 
-  <h2>The checklist</h2>
+  <h2>For larger or more technical jobs</h2>
 
-  <h3>1. Project basics</h3>
-
-  <ul>
-    <li>Contact name, company, phone, email</li>
-    <li>Project name and jobsite address (including state, routing matters for California)</li>
-    <li>Building type (commercial, residential, industrial, healthcare, etc.)</li>
-    <li>Approximate gross square footage</li>
-    <li>Number of floors / stories</li>
-    <li>Year built (rough, if you don't know exactly)</li>
-    <li>Occupancy status: occupied / unoccupied / partially occupied</li>
-  </ul>
-
-  <h3>2. Scope of capture (what we measure)</h3>
-
-  <p>Be explicit. Quotes that assume "everything" are quotes for everything.</p>
+  <p>Add these if they apply:</p>
 
   <ul>
-    <li>Interior only / exterior only / both</li>
-    <li>Floor plans</li>
-    <li>Reflected ceiling plans (RCPs)</li>
-    <li>Exterior elevations</li>
-    <li>Building sections</li>
-    <li>Roof plan</li>
-    <li>Site plan / topographic survey</li>
-    <li>MEP routing (yes/no, this is the biggest cost variable)</li>
-    <li>Structural elements</li>
-    <li>FF&amp;E (furniture, fixtures, equipment)</li>
-    <li>BOMA area measurements (for leasing)</li>
-    <li>Drone capture for roof or hard-to-access areas</li>
+    <li><strong>3D model:</strong> the level of detail (LOD) and what to include, such as walls only, or walls plus ducts and pipes</li>
+    <li><strong>Point cloud:</strong> the file type, such as E57 or RCP</li>
+    <li><strong>Above the ceiling:</strong> which areas, and who will open the tiles</li>
+    <li><strong>Coordinates:</strong> whether the drawings have to line up with a land survey</li>
+    <li><strong>Site rules:</strong> badges, insurance certificates, safety training, prevailing wage</li>
   </ul>
 
-  <h3>3. Deliverable formats (be specific)</h3>
+  <h2>Copy and paste version</h2>
 
-  <p>Naming the formats up front saves a round-trip later. If you need a specific Revit version, say so.</p>
+  <p>Address: / Building type, floors, square feet: / Purpose: / Drawings needed: / File types: / Accuracy: / Access and hours: / Needed by: / Existing plans:</p>
+
+  <h2>Questions to ask each provider</h2>
 
   <ul>
-    <li><strong>2D CAD:</strong> DWG, DXF, PDF</li>
-    <li><strong>3D BIM:</strong> RVT (specify Revit year, 2024, 2025, 2026), IFC, NWC/NWD for coordination</li>
-    <li><strong>Point cloud:</strong> <code>.e57</code> (vendor-neutral ASTM standard, insist on this), <code>.rcp</code>/<code>.rcs</code> (Autodesk ReCap), <code>.las</code> (LiDAR)</li>
-    <li><strong>Virtual tour:</strong> Matterport, 360&deg; web viewer</li>
-    <li><strong>QA/QC:</strong> deviation heatmap if you need verification against design intent</li>
+    <li>What exactly is included at this price?</li>
+    <li>How close will the finished drawings be to the real building?</li>
+    <li>What happens if a room is locked on the day?</li>
+    <li>What would change the price?</li>
+    <li>When will I have the files?</li>
   </ul>
+
+  <p>Get the answers in writing, then compare. If one quote is much lower, look at the list of drawings first.</p>
 
   <div class="callout">
-    <div class="callout-title">One non-obvious tip</div>
-    <p>Always include <code>.e57</code> in your deliverable list, even if your team uses Autodesk. It's the ASTM E2807 vendor-neutral standard. If you ever switch software vendors or hand the data to another team, you'll thank yourself. A point cloud locked into one vendor's proprietary format ages badly.</p>
+    <div class="callout-title">Only need 2D drawings in California?</div>
+    <p>The <a href="/quote/">instant quote page</a> asks for most of this list and shows the price right away.</p>
   </div>
-
-  <h3>4. Accuracy and development level</h3>
-
-  <p>This is where most RFPs fall apart. Specify both:</p>
-
-  <ul>
-    <li><strong>USIBD Level of Accuracy (LOA):</strong> 10, 20, 30, 40, or 50 at 95% confidence. Most renovation work belongs at LOA 30. Real estate at LOA 20. MEP coordination or prefab at LOA 40.</li>
-    <li><strong>BIMForum Level of Development (LOD)</strong>, only if you want a BIM model: 100, 200, 300, 350, 400, or 500. Most renovation BIM lives at LOD 300.</li>
-  </ul>
-
-  <p>LOA and LOD are not the same thing. LOA is how accurate the survey is. LOD is how detailed the model is. You need both numbers, or you'll get a visually convincing model that's dimensionally wrong.</p>
-
-  <h3>5. Coordinate system / survey control</h3>
-
-  <ul>
-    <li>Local origin (0, 0, 0), standalone building work</li>
-    <li>State Plane (California State Plane, NAD83), required if you're tying the as-built into a civil survey, topo, or site plan</li>
-    <li>Existing control points on site, if any, share the data</li>
-  </ul>
-
-  <h3>6. Site access and logistics</h3>
-
-  <ul>
-    <li>Available hours (business hours / after hours / weekends)</li>
-    <li>Escort required? Badging? Background check?</li>
-    <li>Parking availability</li>
-    <li>Lift / scissor lift access for high ceilings</li>
-    <li>Confined-space or hazmat zones</li>
-    <li>NDA required before site visit?</li>
-    <li>Union / prevailing wage requirements (California public works projects)</li>
-  </ul>
-
-  <h3>7. Existing reference materials</h3>
-
-  <p>Send whatever you have, even if it's old or partial. Old drawings save us from rediscovering basic geometry.</p>
-
-  <ul>
-    <li>Original construction drawings (CAD, PDF, scanned hardcopy, any format)</li>
-    <li>Tenant improvement drawings from previous fit-outs</li>
-    <li>Lease exhibits</li>
-    <li>BOMA reports</li>
-    <li>Prior point clouds or BIM models from other vendors</li>
-    <li>Site photos</li>
-  </ul>
-
-  <h3>8. Purpose / use case</h3>
-
-  <p>Tell us what the deliverable is <em>for</em>. The use case drives the accuracy level and the scope. Common ones:</p>
-
-  <ul>
-    <li>Renovation or addition</li>
-    <li>Historic preservation (HABS / SHPO / Federal Preservation)</li>
-    <li>MEP retrofit or upgrade</li>
-    <li>Facility management / digital twin</li>
-    <li>Real estate listing or lease documentation</li>
-    <li>Insurance baseline or forensic documentation</li>
-    <li>Litigation discovery</li>
-    <li>Permit submittal</li>
-  </ul>
-
-  <h3>9. Timeline and budget</h3>
-
-  <ul>
-    <li>Required deliverable date (and what drives it, design milestone, permit deadline, etc.)</li>
-    <li>Budget range, if you have one (it's not gauche to share, it helps us scope the right deliverable)</li>
-    <li>On-site point of contact name and phone</li>
-  </ul>
-
-
-
-  <figure style="margin:2.2rem 0;"><div style="border:1px solid var(--color-border);border-radius:8px;overflow:hidden;background:#0A1F3D;"><svg viewBox="0 0 800 300" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;" role="img" aria-label="Name the formats you need"><rect width="800" height="300" fill="#0A1F3D"/><path d="M20 0V300M40 0V300M60 0V300M80 0V300M120 0V300M140 0V300M160 0V300M180 0V300M220 0V300M240 0V300M260 0V300M280 0V300M320 0V300M340 0V300M360 0V300M380 0V300M420 0V300M440 0V300M460 0V300M480 0V300M520 0V300M540 0V300M560 0V300M580 0V300M620 0V300M640 0V300M660 0V300M680 0V300M720 0V300M740 0V300M760 0V300M780 0V300M0 20H800M0 40H800M0 60H800M0 80H800M0 120H800M0 140H800M0 160H800M0 180H800M0 220H800M0 240H800M0 260H800M0 280H800" fill="none" stroke="#0e2848" stroke-width="1"/><path d="M100 0V300M200 0V300M300 0V300M400 0V300M500 0V300M600 0V300M700 0V300M0 100H800M0 200H800" fill="none" stroke="#143259" stroke-width="1"/><defs><radialGradient id="abg6" cx="50%" cy="42%" r="65%"><stop offset="0" stop-color="#1c4f96" stop-opacity="0.55"/><stop offset="1" stop-color="#0A1F3D" stop-opacity="0"/></radialGradient></defs><rect width="800" height="300" fill="url(#abg6)"/><text x="255" y="28" text-anchor="middle" font-family="monospace" font-size="9.5" fill="#E8F0FA" font-weight="bold" letter-spacing="1.2">2D DRAWINGS</text><line x1="205" y1="35" x2="305" y2="35" fill="none" stroke="#1f4576" stroke-width="1"/><path d="M205 46H289L305 62V158H205Z" fill="#0f2a50" stroke="#4F95FF" stroke-width="1.4" stroke-linejoin="round"/><path d="M289 46V62H305" fill="none" stroke="#4F95FF" stroke-width="1.1" stroke-linejoin="round"/><rect x="233" y="68" width="44" height="30" fill="none" stroke="#38BDF8" stroke-width="1"/><line x1="251" y1="68" x2="251" y2="98" fill="none" stroke="#38BDF8" stroke-width="0.8"/><line x1="251" y1="82" x2="277" y2="82" fill="none" stroke="#38BDF8" stroke-width="0.8"/><text x="255" y="136" text-anchor="middle" font-family="monospace" font-size="17" fill="#38BDF8" font-weight="bold" letter-spacing="1">DWG</text><text x="255" y="149" text-anchor="middle" font-family="monospace" font-size="6.5" fill="#9CA8B8" font-weight="normal" letter-spacing="0.2">AutoCAD drawing</text><path d="M205 170H289L305 186V282H205Z" fill="#0f2a50" stroke="#4F95FF" stroke-width="1.4" stroke-linejoin="round"/><path d="M289 170V186H305" fill="none" stroke="#4F95FF" stroke-width="1.1" stroke-linejoin="round"/><rect x="239" y="192" width="32" height="30" fill="none" stroke="#38BDF8" stroke-width="1"/><line x1="244" y1="199" x2="266" y2="199" fill="none" stroke="#38BDF8" stroke-width="0.8"/><line x1="244" y1="205" x2="266" y2="205" fill="none" stroke="#38BDF8" stroke-width="0.8"/><line x1="244" y1="211" x2="266" y2="211" fill="none" stroke="#38BDF8" stroke-width="0.8"/><line x1="244" y1="217" x2="266" y2="217" fill="none" stroke="#38BDF8" stroke-width="0.8"/><text x="255" y="260" text-anchor="middle" font-family="monospace" font-size="17" fill="#38BDF8" font-weight="bold" letter-spacing="1">PDF</text><text x="255" y="273" text-anchor="middle" font-family="monospace" font-size="6.5" fill="#9CA8B8" font-weight="normal" letter-spacing="0.2">print-ready sheets</text><text x="400" y="28" text-anchor="middle" font-family="monospace" font-size="9.5" fill="#E8F0FA" font-weight="bold" letter-spacing="1.2">3D MODEL</text><line x1="350" y1="35" x2="450" y2="35" fill="none" stroke="#1f4576" stroke-width="1"/><path d="M350 46H434L450 62V158H350Z" fill="#0f2a50" stroke="#4F95FF" stroke-width="1.4" stroke-linejoin="round"/><path d="M434 46V62H450" fill="none" stroke="#4F95FF" stroke-width="1.1" stroke-linejoin="round"/><path d="M380 76l20 -9l20 9v18l-20 9l-20 -9Zm0 0l20 9l20 -9m-20 9v18" fill="none" stroke="#38BDF8" stroke-width="1" stroke-linejoin="round"/><text x="400" y="136" text-anchor="middle" font-family="monospace" font-size="17" fill="#38BDF8" font-weight="bold" letter-spacing="1">RVT</text><text x="400" y="149" text-anchor="middle" font-family="monospace" font-size="6.5" fill="#9CA8B8" font-weight="normal" letter-spacing="0.2">Revit model</text><path d="M350 170H434L450 186V282H350Z" fill="#0f2a50" stroke="#4F95FF" stroke-width="1.4" stroke-linejoin="round"/><path d="M434 170V186H450" fill="none" stroke="#4F95FF" stroke-width="1.1" stroke-linejoin="round"/><circle cx="386" cy="214" r="5" fill="none" stroke="#38BDF8" stroke-width="1"/><circle cx="414" cy="214" r="5" fill="none" stroke="#38BDF8" stroke-width="1"/><circle cx="400" cy="198" r="5" fill="none" stroke="#38BDF8" stroke-width="1"/><line x1="389" y1="210" x2="397" y2="202" fill="none" stroke="#38BDF8" stroke-width="0.8"/><line x1="403" y1="202" x2="411" y2="210" fill="none" stroke="#38BDF8" stroke-width="0.8"/><line x1="391" y1="214" x2="409" y2="214" fill="none" stroke="#38BDF8" stroke-width="0.8"/><text x="400" y="260" text-anchor="middle" font-family="monospace" font-size="17" fill="#38BDF8" font-weight="bold" letter-spacing="1">IFC</text><text x="400" y="273" text-anchor="middle" font-family="monospace" font-size="6.5" fill="#9CA8B8" font-weight="normal" letter-spacing="0.2">open BIM exchange</text><text x="545" y="28" text-anchor="middle" font-family="monospace" font-size="9.5" fill="#E8F0FA" font-weight="bold" letter-spacing="1.2">POINT CLOUD</text><line x1="495" y1="35" x2="595" y2="35" fill="none" stroke="#1f4576" stroke-width="1"/><path d="M495 46H579L595 62V158H495Z" fill="#0f2a50" stroke="#4F95FF" stroke-width="1.4" stroke-linejoin="round"/><path d="M579 46V62H595" fill="none" stroke="#4F95FF" stroke-width="1.1" stroke-linejoin="round"/><path d="M542.4 86.6h.3M542.7 80.8h.3M535.7 81.5h.3M556.1 86h.3M555.4 84.7h.3M548.9 84.3h.3M528.3 89h.3M550.1 86.5h.3M528.1 70.8h.3M536.1 79.7h.3M548.1 82.7h.3M550.2 78.5h.3M548.1 85.8h.3M538.4 95h.3M550.6 91.4h.3M538.8 77.8h.3M541.6 82.3h.3M551.3 84.7h.3M540.5 76.3h.3M539.8 91.5h.3M536.9 84.7h.3M549.3 72.6h.3M545.5 92.1h.3M524.9 80.7h.3M543.9 77.3h.3M550 82.6h.3M530.4 88.8h.3M551.7 89.6h.3M559.4 85.5h.3M546.2 73.9h.3M551.2 78.7h.3M540.5 74.1h.3M535.3 79.3h.3M557.9 68.8h.3M530.4 84.7h.3M559.4 87h.3M526 65.4h.3M548.6 77.8h.3M533.8 89.8h.3M556 84.1h.3M547.5 86h.3M560.9 87.3h.3M550.2 86.8h.3M529.3 92h.3M554.6 86.7h.3M525.3 78.6h.3M553.4 70.3h.3M543.2 90.1h.3M531.9 94.3h.3M550.5 81.9h.3M548.2 87.5h.3M546.2 91h.3M538.4 80.1h.3M555.4 83.2h.3M536.2 89.6h.3M559.7 79.9h.3M531.2 82.1h.3M543.5 80.9h.3M559 75.8h.3M557.6 74.1h.3M537.1 87.4h.3M556.3 89h.3M548.5 84h.3M546.5 87h.3M543.2 84.9h.3M550.7 83h.3M552.6 87h.3M565.1 85.3h.3M540.7 80.4h.3M544.9 89.5h.3" fill="none" stroke="#38BDF8" stroke-width="1.5" opacity="0.9" stroke-linecap="round"/><text x="545" y="136" text-anchor="middle" font-family="monospace" font-size="17" fill="#38BDF8" font-weight="bold" letter-spacing="1">E57</text><text x="545" y="149" text-anchor="middle" font-family="monospace" font-size="6.5" fill="#9CA8B8" font-weight="normal" letter-spacing="0.2">vendor-neutral cloud</text><path d="M495 170H579L595 186V282H495Z" fill="#0f2a50" stroke="#4F95FF" stroke-width="1.4" stroke-linejoin="round"/><path d="M579 170V186H595" fill="none" stroke="#4F95FF" stroke-width="1.1" stroke-linejoin="round"/><path d="M532.8 209.6h.3M554.9 203.4h.3M531.7 206.5h.3M549.8 214.7h.3M532.8 197.9h.3M552.1 210.3h.3M560.3 213.9h.3M544 205.1h.3M570.7 205h.3M537.2 199h.3M546 208h.3M541.6 206.6h.3M547.7 211.8h.3M556 208.5h.3M527.1 211.9h.3M530.8 205.8h.3M530.3 207h.3M537.2 208.5h.3M578 206.7h.3M553.4 197.7h.3M542.1 211.6h.3M544.1 209.6h.3M546 200h.3M550.6 201.3h.3M563.7 203.5h.3M551.9 207h.3M554.5 202.8h.3M555 206.1h.3M557.6 211.4h.3M546.4 201.5h.3M552.7 210.3h.3M561.4 204.4h.3M550.5 210.6h.3M547.8 208.5h.3M546.8 202.8h.3M534.9 204.2h.3M550.9 217.6h.3M554.8 214.4h.3M552.8 211.9h.3M546.8 212.4h.3M562.7 204.7h.3M538.1 220.7h.3M547.4 213.8h.3M553.7 199h.3M569.3 219.4h.3M546.8 212.3h.3M546.3 200.8h.3M543.9 209.6h.3M556.2 212h.3M545.6 216.5h.3M537.4 212.6h.3M556.1 205h.3M527.1 200.7h.3M547.4 210.7h.3M560.5 200h.3M545 211.5h.3M543.4 190.4h.3M553.1 223.2h.3M555 200.6h.3M540.9 208.6h.3M569.9 211.3h.3M546.1 217.9h.3M544.2 220h.3M538.1 203.7h.3M552.2 217h.3M551.5 209.1h.3M526.8 202h.3M538.9 203.3h.3M550.9 204.7h.3M552.9 207.6h.3" fill="none" stroke="#38BDF8" stroke-width="1.5" opacity="0.9" stroke-linecap="round"/><text x="545" y="260" text-anchor="middle" font-family="monospace" font-size="17" fill="#38BDF8" font-weight="bold" letter-spacing="1">RCP</text><text x="545" y="273" text-anchor="middle" font-family="monospace" font-size="6.5" fill="#9CA8B8" font-weight="normal" letter-spacing="0.2">Autodesk ReCap</text></svg></div><figcaption style="text-align:center;color:var(--color-muted);font-size:0.85rem;margin-top:0.6rem;">Specify exact deliverable formats up front.</figcaption></figure>
-
-  <h2>The five mistakes we see in nearly every bad RFP</h2>
-
-  <p>If you avoid these, you're ahead of about 80% of the requests we receive:</p>
-
-  <p><strong>Asking for LOD 300 without specifying LOA.</strong> You'll get a visually correct Revit model that's dimensionally off by 25 mm. Then you'll find out during prefab. Then everyone is unhappy.</p>
-
-  <p><strong>Comparing quotes only on dollars-per-square-foot.</strong> Two providers can quote the same $/SF and deliver radically different outcomes. The honest providers will ask complexity questions before quoting. The cheap ones won't, and you'll discover why later.</p>
-
-  <p><strong>Asking for "a complete BIM model."</strong> That phrase has no industry definition. Existing Conditions Surveys, one of the bigger national firms, explicitly tells clients to stop saying it. Specify LOA, LOD, and the disciplines you want modeled (architectural / structural / MEP).</p>
-
-  <p><strong>Over-specifying.</strong> Asking for LOD 400 on a kitchen remodel will roughly triple your bill for accuracy you'll never use. Most projects sit between LOD 200 and LOD 300. Most surveys at LOA 30. Push higher only when the work requires it.</p>
-
-  <p><strong>Not naming the Revit version.</strong> A vendor delivers RVT 2026; you're on Revit 2024; you can't open the file. We've seen this kill projects. Specify the year.</p>
-
-  <h2>How to use this checklist</h2>
-
-  <p>Send the answers as a short doc, an email is fine, before you ask anyone for a quote. The vendors who immediately come back with a clean number have probably scoped your project before; the ones who ask three more questions are doing their job properly. The ones who quote without asking are the ones to be cautious of.</p>
-
-  <p>If you'd rather skip the document and just talk: send the building address, the use case, and roughly what you want delivered. We'll tell you what we'd need to know to give you a real quote, and we'll do it in writing within one business day.</p>
 </BlogLayout>
