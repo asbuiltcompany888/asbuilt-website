@@ -124,3 +124,14 @@ const articleJsonLd = {
     </div>
   </article>
 </BaseLayout>
+
+<style is:global>
+/* Phones only: article pictures use the full width of the screen so their labels stay readable. */
+@media (max-width: 640px) {
+  .blog-body figure { margin-left: -1.5rem !important; margin-right: -1.5rem !important; }
+  .blog-body figure > div { border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; }
+  .blog-body figcaption { padding: 0 1.5rem; }
+  .blog-body table { font-size: 0.9rem; }
+  .blog-body th, .blog-body td { padding: 0.6rem 0.5rem; overflow-wrap: break-word; }
+}
+</style>
